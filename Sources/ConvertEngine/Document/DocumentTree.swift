@@ -10,6 +10,21 @@ enum DocumentBlock {
         let lists: [NSTextList]
         /// `nil` bei weiteren Absätzen desselben Listenpunkts.
         let marker: String?
+        let quoteLevel: Int
+        let isRule: Bool
+        let isCodeBlock: Bool
+
+        /// Durchgehend in Schreibmaschinenschrift, wie es für Programmcode üblich ist.
+        var isMonospaced: Bool {
+            guard content.length > 0, !content.string.allSatisfy(\.isWhitespace) else { return false }
+            var result = true
+            content.enumerateAttributes(in: NSRange(location: 0, length: content.length)) { attributes, _, stop in
+                guard attributes[.attachment] != nil || (attributes[.font] as? NSFont)?.isFixedPitch != true else { return }
+                result = false
+                stop.pointee = true
+            }
+            return result
+        }
 
         /// 0 heißt Fließtext, 1 … 6 Überschrift.
         var heading: Int { min(max(style.headerLevel, 0), 6) }
@@ -96,7 +111,10 @@ enum DocumentBlock {
             marker = found.trimmingCharacters(in: .whitespaces)
             content.deleteCharacters(in: NSRange(location: 0, length: (found as NSString).length))
         }
-        return Paragraph(content: content, style: style, lists: style.textLists, marker: marker)
+        return Paragraph(content: content, style: style, lists: style.textLists, marker: marker,
+                         quoteLevel: text.attribute(.quoteLevel, at: range.location, effectiveRange: nil) as? Int ?? 0,
+                         isRule: text.attribute(.isRule, at: range.location, effectiveRange: nil) as? Bool ?? false,
+                         isCodeBlock: text.attribute(.codeBlock, at: range.location, effectiveRange: nil) != nil)
     }
 }
 
@@ -124,7 +142,9 @@ enum ListMarkers {
         var changes: [(range: NSRange, style: NSParagraphStyle, marker: String)] = []
         for item in items where item.marker != nil || !hasMarkers {
             let list = item.style.textLists.last!, id = ObjectIdentifier(list)
-            let number = numbers[id].map { $0 + 1 } ?? max(list.startingItemNumber, 1)
+            let shown = list.markerFormat.rawValue.contains("decimal")
+                ? item.marker.flatMap { Int($0.trimmingCharacters(in: CharacterSet.decimalDigits.inverted)) } : nil
+            let number = shown ?? numbers[id].map { $0 + 1 } ?? max(list.startingItemNumber, 1)
             numbers[id] = number
             changes.append((item.range, item.style, markerText(list, number)))
         }

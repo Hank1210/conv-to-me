@@ -41,6 +41,7 @@ struct PDFRenderer {
             let origin = CGPoint(x: margins.left, y: page.top)
             draw(in: context, pageHeight: size.height) {
                 let glyphs = page.glyphs
+                drawDecorations(layout, storage, glyphs, origin, width)
                 layout.drawBackground(forGlyphRange: glyphs, at: origin)
                 layout.drawGlyphs(forGlyphRange: glyphs, at: origin)
                 if let header = page.header {
@@ -169,6 +170,50 @@ struct PDFRenderer {
         if let light = NSAppearance(named: .aqua) { light.performAsCurrentDrawingAppearance(body) } else { body() }
         NSGraphicsContext.restoreGraphicsState()
         context.restoreGState()
+    }
+
+    /// Flächen hinter Code, Balken neben Zitaten und Trennlinien. Apples Textsatz zeichnet das nur in Tabellen.
+    private static func drawDecorations(_ layout: NSLayoutManager, _ storage: NSTextStorage, _ glyphs: NSRange,
+                                        _ origin: CGPoint, _ width: CGFloat) {
+        let characters = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        /// Die Zeilen des Bereichs auf dieser Seite, ohne Abstände davor und danach.
+        func lines(_ range: NSRange) -> (rect: CGRect, right: CGFloat)? {
+            var result: CGRect?, right: CGFloat = 0
+            let part = NSIntersectionRange(layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), glyphs)
+            layout.enumerateLineFragments(forGlyphRange: part) { line, used, _, _, _ in
+                result = result?.union(used) ?? used
+                right = max(right, line.maxX)
+            }
+            return result.map { ($0.offsetBy(dx: origin.x, dy: origin.y), right + origin.x) }
+        }
+        func left(_ range: NSRange) -> CGFloat {
+            layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil).minX + origin.x
+        }
+        storage.enumerateAttribute(.codeBlock, in: characters) { value, range, _ in
+            guard let edge = value as? CGFloat, let (rect, right) = lines(range) else { return }
+            NSColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1).setFill()
+            CGRect(x: left(range) + edge, y: rect.minY - 5, width: right - left(range) - edge, height: rect.height + 10).fill()
+        }
+        // Nach Tiefe getrennt, damit äußere Balken neben inneren Zitaten durchlaufen.
+        for depth in 0..<9 {
+            var bars: [(x: CGFloat, rect: CGRect, end: Int)] = []
+            storage.enumerateAttribute(.quoteBars, in: characters) { value, range, _ in
+                guard let edges = value as? [CGFloat], depth < edges.count, let rect = lines(range)?.rect else { return }
+                let x = left(range) + edges[depth]
+                if let last = bars.last, last.end == range.location, last.x == x {
+                    bars[bars.count - 1] = (x, last.rect.union(rect), NSMaxRange(range))
+                } else {
+                    bars.append((x, rect, NSMaxRange(range)))
+                }
+            }
+            NSColor(srgbRed: 0.8, green: 0.8, blue: 0.8, alpha: 1).setFill()
+            for bar in bars { CGRect(x: bar.x, y: bar.rect.minY - 1, width: 3, height: bar.rect.height + 2).fill() }
+        }
+        storage.enumerateAttribute(.isRule, in: characters) { value, range, _ in
+            guard value != nil, let (rect, right) = lines(range) else { return }
+            NSColor(srgbRed: 0.7, green: 0.7, blue: 0.7, alpha: 1).setFill()
+            CGRect(x: left(range), y: rect.midY, width: right - left(range), height: 0.75).fill()
+        }
     }
 
     private static func numbered(_ text: NSAttributedString, page: Int, of count: Int) -> NSAttributedString {

@@ -19,6 +19,8 @@ cp "$BIN/ConvToMeApp" "$APP/Contents/MacOS/ConvToMeApp"
 # Debug-Informationen entfernen: Sie enthalten die Pfade dieses Rechners und damit den Benutzernamen.
 strip -S "$APP/Contents/MacOS/ConvToMeApp"
 cp Support/ConvToMe-Info.plist "$APP/Contents/Info.plist"
+# Die Lizenzen der Drittkomponenten verlangen, dass ihr Text die App begleitet.
+cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 
 xattr -cr "$APP"
 # Die Berechtigungen enthalten bewusst keinen Netzwerkzugriff.

@@ -13,7 +13,7 @@ enum DocumentLoader {
         case .html: return try await html(data)
         case .rtf:
             guard data.starts(with: Data("{\\rtf".utf8)) else { throw ConversionError.unreadableSource }
-            return try system(data, .rtf)
+            return try system(withListMarkers(data), .rtf)
         case .odt:
             // Prüft auch, ob die Datei vollständig ist; Apples Leser gäbe sonst Teile davon zurück.
             let archive = try ZipArchive(data)
@@ -35,6 +35,7 @@ enum DocumentLoader {
         guard let text = try? NSAttributedString(data: data, options: [.documentType: type], documentAttributes: &found)
         else { throw ConversionError.unreadableSource }
         let scaled = NSMutableAttributedString(attributedString: text)
+        if type == .rtf { placeListMarkers(in: scaled) }
         RunStyle.scaleScripts(in: scaled, by: RunStyle.scriptScale)
         var content = DocumentContent(text: ListMarkers.normalized(scaled))
         let attributes = found as? [String: Any] ?? [:]
@@ -47,6 +48,37 @@ enum DocumentLoader {
             content.isLandscape = size.width > size.height
         }
         return content
+    }
+
+    /// Steht in RTF vor jedem Listenzeichen; aus dem privaten Bereich von Unicode, also nie Teil eines Texts.
+    private static let markerSign = "\u{F8F0}"
+
+    /// Apples Leser überspringt die Listenzeichen und mit ihnen die Nummern. In einer Liste, die durch Text
+    /// unterbrochen ist, zählte sie sonst wieder von vorn.
+    private static func withListMarkers(_ data: Data) -> Data {
+        let start = Data("{\\listtext".utf8), new = Data("{\\uc0\\u\(Int(Int16(bitPattern: 0xF8F0))) ".utf8)
+        var result = Data(), position = data.startIndex
+        while let range = data.range(of: start, in: position..<data.endIndex) {
+            result += data[position..<range.lowerBound] + new
+            position = range.upperBound
+        }
+        return position == data.startIndex ? data : result + data[position...]
+    }
+
+    /// Bringt die Zeichen in die übliche Form: Tab, Zeichen, Tab.
+    private static func placeListMarkers(in text: NSMutableAttributedString) {
+        var end = text.length
+        while case let sign = (text.string as NSString).range(of: markerSign, options: .backwards, range: NSRange(location: 0, length: end)),
+              sign.location != NSNotFound {
+            end = sign.location
+            let paragraph = (text.string as NSString).paragraphRange(for: sign)
+            let rest = (text.string as NSString).substring(with: NSRange(location: sign.location + 1, length: NSMaxRange(paragraph) - sign.location - 1))
+            guard let match = rest.firstMatch(of: #/^[\t ]*([^\t\n]{1,20})\t/#) else { text.deleteCharacters(in: sign); continue }
+            let style = text.attribute(.paragraphStyle, at: sign.location, effectiveRange: nil) as? NSParagraphStyle
+            let marker = String(match.output.1), length = 1 + (String(match.output.0) as NSString).length
+            text.replaceCharacters(in: NSRange(location: sign.location, length: length),
+                                   with: style?.textLists.isEmpty == false ? "\t\(marker)\t" : marker + " ")
+        }
     }
 
     /// Apples Leser für ODT kennt Überschriften nur als großen Text. Ihre Ebenen stehen in der Datei, der Reihe nach.
@@ -131,7 +163,7 @@ enum DocumentLoader {
         }
     }
 
-    private static func htmlText(_ data: Data) throws -> String {
+    static func htmlText(_ data: Data) throws -> String {
         let start = String(decoding: data.prefix(2048), as: UTF8.self)
         let hasMark = data.starts(with: [0xEF, 0xBB, 0xBF]) || data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
         if !hasMark, let match = start.range(of: "charset\\s*=\\s*[\"']?[A-Za-z0-9_:-]+", options: [.regularExpression, .caseInsensitive]) {

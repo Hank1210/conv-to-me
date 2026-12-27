@@ -41,6 +41,7 @@ print -r -- $'Name;Preis\nTee;1,50' > "$T/preise.csv"
 print -r -- '[{"Name": "Tee"}]' > "$T/liste.json"
 textutil -convert docx -output "$T/brief.docx" "$T/preise.csv" -format txt
 print -r -- '<h1>Titel</h1><p>Text</p>' > "$T/seite.html"
+print -r -- $'# Titel\n\n- [x] Punkt' > "$T/notiz.md"
 BEFORE="$(shasum "$T"/*)"
 
 run() { : > "$OUT"; open -n -W --stdout "$OUT" -a "$APP" "$@"; cat "$OUT"; sleep 1; }
@@ -54,14 +55,16 @@ expect "JSON ohne Freigabe und ohne Frage" "$(run "$T/liste.json" | trimmed)" "c
 expect "CSV ohne Frage, nur gleiche Endung fragt" "$(run "$T/preise.csv" | trimmed)" \
     "json preise.json|md preise.md$(printf '|GEFRAGT|csv nicht gespeichert%.0s' {1..4})"
 expect "DOCX ohne Freigabe und ohne Frage" "$(run "$T/brief.docx" | trimmed)" \
-    "pdf brief.pdf|rtf brief.rtf|html brief.html|txt brief.txt"
+    "pdf brief.pdf|rtf brief.rtf|html brief.html|txt brief.txt|md brief.md"
 expect "HTML ohne Freigabe und ohne Frage" "$(run "$T/seite.html" | trimmed)" \
-    "pdf seite.pdf|docx seite.docx|rtf seite.rtf|txt seite.txt"
+    "pdf seite.pdf|docx seite.docx|rtf seite.rtf|txt seite.txt|md seite.md"
+expect "Markdown ohne Freigabe und ohne Frage" "$(run "$T/notiz.md" | trimmed)" \
+    "pdf notiz.pdf|docx notiz.docx|rtf notiz.rtf|html notiz.html|txt notiz.txt"
 expect "Namenskonflikt fragt nach dem Ordner" "$(run "$T/foto.heic" | trimmed)" \
     "GEFRAGT|jpg nicht gespeichert|GEFRAGT|png nicht gespeichert|GEFRAGT|tiff nicht gespeichert"
 expect "Ordner freigeben" "$(run "$T" | trimmed)" "ORDNER true"
 expect "Freigabe gilt nach Neustart" "$(run "$T/foto.heic" | trimmed)" "jpg foto-1.jpg|png foto-1.png|tiff foto-1.tiff"
-expect "Originale unverändert" "$(shasum "$T"/{bild.png,brief.docx,foto.heic,liste.json,preise.csv,seite.html})" "$BEFORE"
+expect "Originale unverändert" "$(shasum "$T"/{bild.png,brief.docx,foto.heic,liste.json,notiz.md,preise.csv,seite.html})" "$BEFORE"
 
 "$LSREGISTER" -u "$APP" || true
 rm -rf "$APP"

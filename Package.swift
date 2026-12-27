@@ -10,9 +10,12 @@ let package = Package(
         .library(name: "ConvertEngine", targets: ["ConvertEngine"]),
         .executable(name: "ConvToMeApp", targets: ["ConvToMeApp"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", .upToNextMinor(from: "0.9.0")),
+    ],
     targets: [
         // Die gesamte Konvertierlogik, testbar und ohne Oberfläche.
-        .target(name: "ConvertEngine", swiftSettings: strict),
+        .target(name: "ConvertEngine", dependencies: [.product(name: "Markdown", package: "swift-markdown")], swiftSettings: strict),
         // SwiftUI-App, bleibt dünn.
         .executableTarget(name: "ConvToMeApp", dependencies: ["ConvertEngine"], swiftSettings: strict),
         .testTarget(name: "ConvertEngineTests", dependencies: ["ConvertEngine"], swiftSettings: strict),

@@ -16,6 +16,8 @@ public struct ConversionOptions: Equatable, Codable, Sendable {
     public var lineEnding = LineEnding.keep
     /// CSV so, dass ein deutsches Excel es beim Doppelklick richtig öffnet: Semikolon, Dezimalkomma, UTF-8 mit Kennung.
     public var csvForExcel = false
+    /// Markdown → HTML mit eingebautem Stylesheet.
+    public var htmlHasStyle = true
 
     public init() {}
 }
@@ -37,5 +39,6 @@ public extension ConversionOptions {
         read(.firstRowIsHeader, &firstRowIsHeader)
         read(.lineEnding, &lineEnding)
         read(.csvForExcel, &csvForExcel)
+        read(.htmlHasStyle, &htmlHasStyle)
     }
 }

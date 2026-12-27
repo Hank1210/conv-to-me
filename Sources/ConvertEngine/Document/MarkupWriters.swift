@@ -20,6 +20,10 @@ struct HTMLWriter {
         table.border td { border: 1px solid; }
         td > p { margin: 0; }
         img { max-width: 100%; }
+        pre, code { font-family: Menlo, Consolas, monospace; font-size: 0.9em; }
+        pre { background: #f3f3f5; padding: 8px; white-space: pre-wrap; }
+        pre code { font-size: 1em; }
+        blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #ccc; }
         </style>
         </head>
         <body>
@@ -42,10 +46,37 @@ struct HTMLWriter {
 
     private static func points(_ size: CGFloat) -> String { "\((size * 10).rounded() / 10)pt".replacingOccurrences(of: ".0pt", with: "pt") }
 
-    private func blocks(_ blocks: [DocumentBlock]) -> String {
+    private func isCode(_ block: DocumentBlock) -> Bool {
+        guard !baseFont.isFixedPitch, case .paragraph(let paragraph) = block else { return false }
+        return paragraph.marker == nil && paragraph.heading == 0 && paragraph.isMonospaced
+    }
+
+    /// Aufeinanderfolgende Absätze werden ein Block.
+    private func code(_ paragraphs: [DocumentBlock.Paragraph]) -> String {
+        let lines = paragraphs.map { $0.content.string.replacingOccurrences(of: "\u{2028}", with: "\n") }
+        return "<pre><code>\(OfficeXML.escaped(lines.joined(separator: "\n")))\n</code></pre>\n"
+    }
+
+    private func blocks(_ blocks: [DocumentBlock], quoteLevel: Int = 0) -> String {
         var result = "", index = 0
+        func paragraphs(while belongs: (DocumentBlock.Paragraph) -> Bool) -> [DocumentBlock.Paragraph] {
+            var found: [DocumentBlock.Paragraph] = []
+            while index < blocks.count, case .paragraph(let next) = blocks[index], belongs(next) {
+                found.append(next)
+                index += 1
+            }
+            return found
+        }
         while index < blocks.count {
             switch blocks[index] {
+            case .paragraph(let paragraph) where paragraph.quoteLevel > quoteLevel:
+                let quoted = paragraphs { $0.quoteLevel > quoteLevel }.map(DocumentBlock.paragraph)
+                result += "<blockquote>\n\(self.blocks(quoted, quoteLevel: quoteLevel + 1))</blockquote>\n"
+            case .paragraph(let paragraph) where paragraph.isRule:
+                result += "<hr>\n"
+                index += 1
+            case .paragraph(let paragraph) where paragraph.lists.isEmpty && isCode(blocks[index]):
+                result += code(paragraphs { $0.lists.isEmpty && $0.quoteLevel == paragraph.quoteLevel && isCode(.paragraph($0)) })
             case .table(let table):
                 result += self.table(table)
                 index += 1
@@ -53,12 +84,7 @@ struct HTMLWriter {
                 result += self.paragraph(paragraph)
                 index += 1
             case .paragraph:
-                var items: [DocumentBlock.Paragraph] = []
-                while index < blocks.count, case .paragraph(let item) = blocks[index], !item.lists.isEmpty {
-                    items.append(item)
-                    index += 1
-                }
-                result += list(items[...], depth: 0)
+                result += list(paragraphs { !$0.lists.isEmpty && $0.quoteLevel <= quoteLevel }[...], depth: 0)
             }
         }
         return result
@@ -92,7 +118,10 @@ struct HTMLWriter {
                 let format = list.markerFormat.rawValue, isUpper = format.contains("upper")
                 if format.contains("roman") { attributes += " type=\"\(isUpper ? "I" : "i")\"" }
                 if format.contains("alpha") || format.contains("latin") { attributes += " type=\"\(isUpper ? "A" : "a")\"" }
-                if list.startingItemNumber > 1 { attributes += " start=\"\(list.startingItemNumber)\"" }
+                // Steht Text zwischen den Punkten, geht die Zählung in einer neuen Liste weiter. Dann gilt das Zeichen.
+                let shown = items[index].lists.count == depth + 1 ? items[index].marker.flatMap { Int($0.filter(\.isNumber)) } : nil
+                let start = format.contains("decimal") ? shown ?? list.startingItemNumber : list.startingItemNumber
+                if start != 1, start >= 0 { attributes += " start=\"\(start)\"" }
             }
             result += "<\(tag)\(attributes)>\n"
             var isOpen = false
@@ -108,7 +137,7 @@ struct HTMLWriter {
                 }
                 let content = runs(item.content, isHeading: false)
                 if item.marker == nil, isOpen {
-                    result += "<br>" + content
+                    result += isCode(.paragraph(item)) ? "\n" + code([item]) : "<p>\(content)</p>"
                 } else {
                     result += (isOpen ? "</li>\n" : "") + "<li>" + content
                     isOpen = true
@@ -128,7 +157,11 @@ struct HTMLWriter {
                 var attributes = ""
                 if cell.block.columnSpan > 1 { attributes += " colspan=\"\(cell.block.columnSpan)\"" }
                 if cell.block.rowSpan > 1 { attributes += " rowspan=\"\(cell.block.rowSpan)\"" }
-                if let color = RunStyle.hex(cell.block.backgroundColor) { attributes += " style=\"background: #\(color)\"" }
+                var styles = RunStyle.hex(cell.block.backgroundColor).map { ["background: #\($0)"] } ?? []
+                if case .paragraph(let first)? = cell.blocks.first, let side = [.center: "center", .right: "right"][first.style.alignment] {
+                    styles.append("text-align: \(side)")
+                }
+                if !styles.isEmpty { attributes += " style=\"\(styles.joined(separator: "; "))\"" }
                 result += "<td\(attributes)>\(blocks(cell.blocks).trimmingCharacters(in: .newlines))</td>"
             }
             result += "</tr>\n"
@@ -155,13 +188,15 @@ struct HTMLWriter {
             var styles: [String] = []
             if let color = style.color { styles.append("color: #\(color)") }
             if let color = style.background { styles.append("background: #\(color)") }
-            if !isHeading, style.baseline == 0, abs(style.font.pointSize - baseFont.pointSize) > 0.4 {
+            let isCode = style.font.isFixedPitch && !baseFont.isFixedPitch
+            if !isHeading, !isCode, style.baseline == 0, abs(style.font.pointSize - baseFont.pointSize) > 0.4 {
                 styles.append("font-size: \(Self.points(style.font.pointSize))")
             }
-            if style.font.familyName != baseFont.familyName, let family = style.font.familyName {
+            if !isCode, style.font.familyName != baseFont.familyName, let family = style.font.familyName {
                 styles.append("font-family: '\(OfficeXML.escaped(family).replacingOccurrences(of: "'", with: ""))'")
             }
             if !styles.isEmpty { wrap("span", " style=\"\(styles.joined(separator: "; "))\"") }
+            if isCode { wrap("code") }
             if style.baseline != 0 { wrap(style.baseline > 0 ? "sup" : "sub") }
             if style.isStruck { wrap("s") }
             if style.isUnderlined { wrap("u") }
@@ -182,6 +217,7 @@ enum PlainTextWriter {
     private static func text(_ blocks: [DocumentBlock]) -> String {
         blocks.map { block in
             switch block {
+            case .paragraph(let paragraph) where paragraph.isRule: return "---\n"
             case .paragraph(let paragraph):
                 let indent = String(repeating: "  ", count: max(paragraph.lists.count - 1, 0))
                 let marker = paragraph.marker.map { $0 + " " } ?? (paragraph.lists.isEmpty ? "" : "  ")
@@ -217,6 +253,20 @@ enum RTFWriter {
             images.append((token, image))
         }
         RunStyle.scaleScripts(in: text, by: 1 / RunStyle.scriptScale)
+        // RTF kennt nur Listenpunkte. Weitere Absätze eines Punkts bekämen sonst eine eigene Nummer, deshalb folgen
+        // sie nach einem Zeilenumbruch.
+        var position = 0
+        while position < text.length {
+            let range = (text.string as NSString).paragraphRange(for: NSRange(location: position, length: 0))
+            position = NSMaxRange(range)
+            guard range.location > 0,
+                  let style = text.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle,
+                  let before = text.attribute(.paragraphStyle, at: range.location - 1, effectiveRange: nil) as? NSParagraphStyle,
+                  let list = style.textLists.last, before.textLists.contains(where: { $0 === list }),
+                  ListMarkers.marker(in: (text.string as NSString).substring(with: range)) == nil else { continue }
+            text.replaceCharacters(in: NSRange(location: range.location - 1, length: 1), with: "\u{2028}")
+            text.addAttribute(.paragraphStyle, value: before, range: range)
+        }
         let size = content.pageSize(pageSize), margins = content.margins
         guard var data = text.rtf(from: NSRange(location: 0, length: text.length), documentAttributes: [
             .paperSize: size, .topMargin: margins.top, .leftMargin: margins.left,

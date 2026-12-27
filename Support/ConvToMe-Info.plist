@@ -66,6 +66,7 @@
 				<string>public.rtf</string>
 				<string>public.html</string>
 				<string>org.oasis-open.opendocument.text</string>
+				<string>net.daringfireball.markdown</string>
 			</array>
 		</dict>
 		<dict>

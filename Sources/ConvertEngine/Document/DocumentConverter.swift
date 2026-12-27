@@ -24,8 +24,14 @@ public struct DocumentConverter: Converter {
     public func convert(job: ConversionJob, progress: @escaping ProgressHandler) async throws -> URL {
         let content = try await DocumentLoader.load(Data(contentsOf: job.source), type: job.inputType)
         progress(0.3)
-        try Task.checkCancellation()
+        return try DocumentOutput.write(content, for: job, progress: progress)
+    }
+}
 
+/// Schreibt ein Dokument in das gewünschte Format.
+enum DocumentOutput {
+    static func write(_ content: DocumentContent, for job: ConversionJob, progress: ProgressHandler) throws -> URL {
+        try Task.checkCancellation()
         let pageSize = job.options.pageSize, output: Data
         switch job.format {
         case .pdf:

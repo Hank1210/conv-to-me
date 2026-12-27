@@ -25,6 +25,14 @@ struct DocumentContent: @unchecked Sendable {
 extension NSAttributedString.Key {
     /// Platzhalter in Kopf- und Fußzeilen: `PAGE` oder `NUMPAGES`.
     static let pageField = NSAttributedString.Key("ConvPageField")
+    /// Tiefe eines Zitats, ab 1. Gilt für ganze Absätze.
+    static let quoteLevel = NSAttributedString.Key("ConvQuoteLevel")
+    /// Linke Kanten der Balken neben einem Zitat, in Punkt.
+    static let quoteBars = NSAttributedString.Key("ConvQuoteBars")
+    /// Linke Kante der grauen Fläche hinter einem Codeblock, in Punkt.
+    static let codeBlock = NSAttributedString.Key("ConvCodeBlock")
+    /// Ein leerer Absatz, der eine Trennlinie zeigt.
+    static let isRule = NSAttributedString.Key("ConvRule")
 }
 
 /// Ein Bild aus einem Dokument, fertig zum Einbetten.

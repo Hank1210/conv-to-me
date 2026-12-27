@@ -14,7 +14,7 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .frame(minWidth: 460, minHeight: 360)
+        .frame(minWidth: 500, minHeight: 360)
         .overlay {
             if isDropTarget, model.file != nil {
                 Rectangle().strokeBorder(Color.accentColor, lineWidth: 4)
@@ -91,6 +91,7 @@ private struct FileView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if offers(.image) { ImageOptions(settings: model.settings) }
                         if model.formats.contains(.pdf) { DocumentOptions(settings: model.settings) }
+                        if file.type == OutputFormat.markdown.type { MarkdownOptions(settings: model.settings) }
                         // Bei JSON stehen die Spaltennamen schon in den Daten.
                         if file.type == .commaSeparatedText { TableOptions(settings: model.settings) }
                         if file.type == .json { CSVOptions(settings: model.settings) }
@@ -181,6 +182,15 @@ struct DocumentOptions: View {
             Text(verbatim: "US Letter").tag(ConversionOptions.PageSize.letter)
         }
         .fixedSize()
+    }
+}
+
+struct MarkdownOptions: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Toggle(loc("Markdown → HTML mit Gestaltung (CSS)", "Markdown → HTML with styling (CSS)"),
+               isOn: $settings.options.htmlHasStyle)
     }
 }
 

@@ -25,7 +25,10 @@ struct SettingsView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section(loc("Bilder", "Images")) { ImageOptions(settings: settings) }
-            Section(loc("Dokumente", "Documents")) { DocumentOptions(settings: settings) }
+            Section(loc("Dokumente", "Documents")) {
+                DocumentOptions(settings: settings)
+                MarkdownOptions(settings: settings)
+            }
             Section(loc("Tabellen und Text", "Tables and text")) {
                 TableOptions(settings: settings)
                 CSVOptions(settings: settings)

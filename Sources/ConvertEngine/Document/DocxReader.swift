@@ -4,6 +4,8 @@ import AppKit
 /// verloren. Hier fehlen bewusst Kommentare, gelöschter Text aus der Änderungsverfolgung und Diagramme.
 final class DocxReader {
     private struct Style {
+        /// Klein geschrieben; eingebaute Vorlagen heißen in jeder Sprache von Word gleich.
+        let name: String
         let parent: String?
         let paragraph: OfficeElement?, run: OfficeElement?, table: OfficeElement?
     }
@@ -35,6 +37,8 @@ final class DocxReader {
     private var counters: [String: [Int: Int]] = [:]
     private var lists: [String: [Int: NSTextList]] = [:]
     private var usedNumberings = Set<String>()
+    /// Listen des letzten Absatzes, falls er in einer stand.
+    private var openLists: [NSTextList] = []
     private var fields: [Field] = []
     private var notes: [(kind: String, id: String)] = []
     /// Textfelder folgen auf den Absatz, in dem sie verankert sind.
@@ -159,7 +163,8 @@ final class DocxReader {
                     root.first("docDefaults")?.first("rPrDefault")?.first("rPr"))
         for style in root.all("style") {
             guard let id = style.value("styleId") else { continue }
-            styles[id] = Style(parent: style.first("basedOn")?.value(), paragraph: style.first("pPr"),
+            styles[id] = Style(name: style.first("name")?.value()?.lowercased() ?? "",
+                               parent: style.first("basedOn")?.value(), paragraph: style.first("pPr"),
                                run: style.first("rPr"), table: style.first("tblPr"))
             if style.value("type") == "paragraph", let isDefault = style.value("default"), ["1", "true"].contains(isDefault) {
                 defaultStyle = id
@@ -248,6 +253,7 @@ final class DocxReader {
         for source in [defaults.run] + chain.map(\.run) { run.apply(source) }
 
         let style = layout.style(blocks: blocks)
+        if style.headerLevel == 0, chain.last?.name == "title" { style.headerLevel = 1 }
         let start = text.length
         if layout.breaksPage, text.length > 0 { text.append(NSAttributedString(string: "\u{0C}")) }
         if let numbering, let definition, let marker = nextMarker(numbering, definition.definition, definition.starts, level) {
@@ -261,7 +267,19 @@ final class DocxReader {
         }
         try appendInline(element.elements, format: run, link: nil, to: text)
         text.append(NSAttributedString(string: "\n", attributes: run.attributes))
-        text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: start, length: text.length - start))
+        let whole = NSRange(location: start, length: text.length - start)
+        if style.textLists.isEmpty, let depth = Self.level(of: "list continue", in: chain) {
+            style.textLists = Array(openLists.prefix(depth))
+        }
+        openLists = style.textLists
+        text.addAttribute(.paragraphStyle, value: style, range: whole)
+        if let depth = Self.level(of: "quote", in: chain) ?? Self.level(of: "intense quote", in: chain) {
+            text.addAttribute(.quoteLevel, value: depth, range: whole)
+        }
+        if whole.length == 1, let border = own?.first("pBdr")?.elements.first(where: { ["top", "bottom"].contains($0.localName) }),
+           border.isOn, border.value() != "nil" {
+            text.addAttribute(.isRule, value: true, range: whole)
+        }
 
         // Farbige Flächen hinter Textfeldern und Absätzen fehlen hier; weißer Text wäre darauf unsichtbar.
         guard !blocks.contains(where: { $0.backgroundColor != nil }) else { return }
@@ -270,6 +288,16 @@ final class DocxReader {
                   min(color.redComponent, color.greenComponent, color.blueComponent) > 0.9 else { return }
             text.removeAttribute(.foregroundColor, range: range)
         }
+    }
+
+    /// 1 für „Quote“, 2 für „Quote 2“ und so weiter; `nil`, wenn der Absatz eine andere Vorlage hat.
+    private static func level(of name: String, in chain: [Style]) -> Int? {
+        for style in chain.reversed() where style.name.hasPrefix(name) {
+            let rest = style.name.dropFirst(name.count).trimmingCharacters(in: .whitespaces)
+            if rest.isEmpty { return 1 }
+            if let level = Int(rest) { return min(max(level, 1), 9) }
+        }
+        return nil
     }
 
     /// Zählt weiter und gibt das Zeichen zurück; `nil` bei Ebenen ohne sichtbares Zeichen.

@@ -81,7 +81,14 @@ struct DocxWriter {
         let twips = { (value: CGFloat) in Int((value * 20).rounded()) }
         // Die Reihenfolge der Angaben ist in Word vorgeschrieben.
         var properties = ""
-        if paragraph.heading > 0 { properties += "<w:pStyle w:val=\"Heading\(paragraph.heading)\"/>" }
+        if paragraph.heading > 0 {
+            properties += "<w:pStyle w:val=\"Heading\(paragraph.heading)\"/>"
+        } else if !paragraph.lists.isEmpty, paragraph.marker == nil {
+            // Daran erkennt der Leser, dass der Absatz noch zum Punkt davor gehört.
+            properties += "<w:pStyle w:val=\"ListContinue\(min(paragraph.lists.count, 5))\"/>"
+        } else if paragraph.quoteLevel > 0 {
+            properties += "<w:pStyle w:val=\"Quote\(min(paragraph.quoteLevel, 5))\"/>"
+        }
         var left = style.headIndent, first = style.firstLineHeadIndent - style.headIndent
         if !paragraph.lists.isEmpty {
             let level = min(paragraph.lists.count - 1, 8)
@@ -91,7 +98,12 @@ struct DocxWriter {
             }
             left = CGFloat(level + 1) * 36
             first = paragraph.marker == nil ? 0 : -18
-        } else if !style.tabStops.isEmpty, style.tabStops.count < 12 {
+        }
+        if paragraph.isRule {
+            properties += "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"B3B3B3\"/></w:pBdr>"
+        }
+        if paragraph.isCodeBlock { properties += "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F5\"/>" }
+        if paragraph.lists.isEmpty, !style.tabStops.isEmpty, style.tabStops.count < 12 {
             properties += "<w:tabs>" + style.tabStops.map { tab in
                 let kind = tab.alignment == .right ? "right" : tab.alignment == .center ? "center" : "left"
                 return "<w:tab w:val=\"\(kind)\" w:pos=\"\(twips(tab.location))\"/>"
@@ -159,7 +171,9 @@ struct DocxWriter {
     }
 
     private func properties(_ style: RunStyle) -> String {
-        let font = OfficeXML.escaped(style.font.familyName ?? "Helvetica")
+        // Menlo gibt es nur auf dem Mac, Consolas bringt Word überall mit.
+        let family = style.font.familyName ?? "Helvetica"
+        let font = OfficeXML.escaped(family == "Menlo" ? "Consolas" : family)
         var result = style.link == nil ? "" : "<w:rStyle w:val=\"Hyperlink\"/>"
         result += "<w:rFonts w:ascii=\"\(font)\" w:hAnsi=\"\(font)\" w:cs=\"\(font)\"/>"
         // Ausdrücklich, weil die Vorlagen der Überschriften fett sind.
@@ -289,9 +303,17 @@ struct DocxWriter {
                 + "<w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/>"
                 + "<w:outlineLvl w:val=\"\(level - 1)\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"\(size)\"/></w:rPr></w:style>"
         }.joined()
+        let others = (1...5).map { level in
+            let suffix = level == 1 ? "" : " \(level)"
+            return "<w:style w:type=\"paragraph\" w:styleId=\"ListContinue\(level)\"><w:name w:val=\"List Continue\(suffix)\"/>"
+                + "<w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"\(720 * level)\"/></w:pPr></w:style>"
+                + "<w:style w:type=\"paragraph\" w:styleId=\"Quote\(level)\"><w:name w:val=\"Quote\(suffix)\"/>"
+                + "<w:basedOn w:val=\"Normal\"/><w:qFormat/><w:pPr><w:pBdr><w:left w:val=\"single\" w:sz=\"18\" w:space=\"8\" "
+                + "w:color=\"CCCCCC\"/></w:pBdr><w:ind w:left=\"\(360 * level)\"/></w:pPr></w:style>"
+        }.joined()
         return "<w:styles \(namespaces)><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Helvetica\" w:hAnsi=\"Helvetica\"/>"
             + "<w:sz w:val=\"22\"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" "
-            + "w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>\(headings)<w:style w:type=\"character\" "
+            + "w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>\(headings)\(others)<w:style w:type=\"character\" "
             + "w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/>"
             + "</w:rPr></w:style></w:styles>"
     }()
