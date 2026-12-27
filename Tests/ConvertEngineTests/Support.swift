@@ -5,8 +5,6 @@ import UniformTypeIdentifiers
 import XCTest
 
 extension OutputFormat {
-    static let jpeg = OutputFormat(id: "image.jpeg", category: .image, type: .jpeg, fileExtension: "jpg")
-    static let png = OutputFormat(id: "image.png", category: .image, type: .png, fileExtension: "png")
     static let h264 = OutputFormat(id: "video.mp4.h264", category: .video, type: .mpeg4Movie, fileExtension: "mp4")
     static let hevc = OutputFormat(id: "video.mp4.hevc", category: .video, type: .mpeg4Movie, fileExtension: "mp4")
 }

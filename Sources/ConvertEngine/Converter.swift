@@ -38,6 +38,9 @@ public extension Converter {
 public enum ConversionError: Error, Equatable {
     /// Kein registriertes Backend beherrscht diese Kombination.
     case unsupported(input: String, format: String)
+    /// Die Quelle ist beschädigt oder nicht das, was ihr Typ verspricht.
+    case unreadableSource
+    case encodingFailed
     /// Das Backend hat keine Datei im Arbeitsordner abgelegt.
     case noOutput
     /// Alle Ausweichnamen sind vergeben.

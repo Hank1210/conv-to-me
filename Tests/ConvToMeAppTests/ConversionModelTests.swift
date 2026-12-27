@@ -1,0 +1,207 @@
+import AppKit
+import ConvertEngine
+import UniformTypeIdentifiers
+import XCTest
+@testable import ConvToMeApp
+
+/// Ohne Sandbox: Ein schreibgeschützter Ordner steht hier für die fehlende Freigabe. Die echte Sandbox prüft
+/// Scripts/test-sandbox.sh.
+@MainActor
+final class ConversionModelTests: XCTestCase {
+    private var folder: URL!
+    private var defaults: UserDefaults!
+    /// Antworten auf die Frage nach einem Ordner, der Reihe nach; danach „Abbrechen“.
+    private var answers: [URL] = []
+    private var questions = 0
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("ConvAppTest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let suite = "ConvAppTest-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+        addTeardownBlock { [folder] in
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder!.path)
+            try? FileManager.default.removeItem(at: folder!)
+        }
+    }
+
+    private func makeModel() -> ConversionModel {
+        ConversionModel(defaults: defaults) { [unowned self] _, _ in
+            questions += 1
+            return answers.isEmpty ? nil : answers.removeFirst()
+        }
+    }
+
+    private func imageData(_ type: NSBitmapImageRep.FileType = .png) -> Data {
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8,
+                                     samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
+                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        return image.representation(using: type, properties: [:])!
+    }
+
+    private func makeImage(_ name: String = "foto.png") throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try imageData().write(to: url)
+        return url
+    }
+
+    private func makeFolder(_ name: String) throws -> URL {
+        let url = folder.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func lockFolder() throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+    }
+
+    private func names(in url: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: url.path).sorted()
+    }
+
+    func testOpenAndConvertNextToOriginal() async throws {
+        let model = makeModel()
+        await model.open([try makeImage()])
+        XCTAssertEqual(model.formats, [.jpeg, .heic, .tiff])
+        model.convert(to: .jpeg)
+        XCTAssertTrue(model.isConverting)
+        await model.finish()
+        XCTAssertFalse(model.isConverting)
+        XCTAssertTrue(model.showsSaved)
+        XCTAssertNil(model.message)
+        XCTAssertEqual(questions, 0)
+        XCTAssertEqual(try names(in: folder), ["foto.jpg", "foto.png"])
+    }
+
+    func testRemembersLastFormatPerInputType() async throws {
+        let model = makeModel()
+        await model.open([try makeImage()])
+        XCTAssertNil(model.preferredFormat)
+        model.convert(to: .heic)
+        await model.finish()
+        XCTAssertEqual(model.preferredFormat, .heic)
+
+        let restarted = makeModel()
+        await restarted.open([folder.appendingPathComponent("foto.png")])
+        XCTAssertEqual(restarted.preferredFormat, .heic)
+        await restarted.open([folder.appendingPathComponent("foto.heic")])
+        XCTAssertNil(restarted.preferredFormat)
+    }
+
+    func testSettingsSurviveRestart() {
+        let settings = AppSettings(defaults: defaults)
+        settings.options.imageQuality = 0.5
+        settings.location = .fixedFolder
+        settings.fixedFolder = folder
+        let restarted = AppSettings(defaults: defaults)
+        XCTAssertEqual(restarted.options.imageQuality, 0.5)
+        XCTAssertEqual(restarted.location, .fixedFolder)
+        XCTAssertEqual(restarted.fixedFolder?.path, folder.path)
+    }
+
+    func testUnsupportedFileKeepsTheOpenOne() async throws {
+        let model = makeModel(), image = try makeImage()
+        await model.open([image])
+        let text = folder.appendingPathComponent("notiz.txt")
+        try Data("Text".utf8).write(to: text)
+        await model.open([text])
+        XCTAssertNotNil(model.message)
+        XCTAssertEqual(model.file?.url, image)
+    }
+
+    func testFixedFolder() async throws {
+        let model = makeModel(), target = try makeFolder("Ziel")
+        model.settings.location = .fixedFolder
+        model.settings.fixedFolder = target
+        await model.open([try makeImage()])
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(try names(in: target), ["foto.jpg"])
+        XCTAssertEqual(questions, 0)
+    }
+
+    func testMissingAccessAsksOnceAndUsesTheChosenFolder() async throws {
+        let model = makeModel(), target = try makeFolder("Ziel")
+        await model.open([try makeImage()])
+        try lockFolder()
+        answers = [target]
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(questions, 1)
+        XCTAssertEqual(try names(in: target), ["foto.jpg"])
+        XCTAssertNil(model.message)
+    }
+
+    func testCancellingTheQuestionSavesNothingAndStaysQuiet() async throws {
+        let model = makeModel()
+        await model.open([try makeImage()])
+        try lockFolder()
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(questions, 1)
+        XCTAssertNil(model.message)
+        XCTAssertFalse(model.showsSaved)
+        XCTAssertFalse(model.isConverting)
+        XCTAssertEqual(try names(in: folder), ["foto.png"])
+    }
+
+    func testCancelLeavesNoFile() async throws {
+        let model = makeModel()
+        await model.open([try makeImage()])
+        model.convert(to: .jpeg)
+        model.cancel()
+        await model.finish()
+        XCTAssertNil(model.message)
+        XCTAssertEqual(try names(in: folder), ["foto.png"])
+    }
+
+    func testPastedImageGoesToTheFixedFolder() async throws {
+        let model = makeModel(), target = try makeFolder("Ziel")
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(imageData(.tiff), forType: .tiff)
+        await model.paste(from: pasteboard)
+        let source = try XCTUnwrap(model.file)
+        XCTAssertTrue(source.isPasted)
+        XCTAssertEqual(model.formats, [.jpeg, .png, .heic])
+
+        answers = [target]
+        for _ in 0..<2 {
+            model.convert(to: .png)
+            await model.finish()
+        }
+        XCTAssertEqual(questions, 1, "Der gewählte Ordner gilt weiter")
+        XCTAssertEqual(try names(in: target).count, 2)
+
+        await model.open([try makeImage()])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.url.path), "Temporäre Kopie bleibt liegen")
+    }
+
+    func testRelatedItemOnlyForSameNameWithOtherExtension() {
+        let source = URL(fileURLWithPath: "/a/foto.HEIC")
+        let possible = { (path: String) in
+            RelatedItem.isPossible(source: source, destination: URL(fileURLWithPath: path))
+        }
+        XCTAssertTrue(possible("/a/foto.jpg"))
+        XCTAssertFalse(possible("/a/foto-1.jpg"))
+        XCTAssertFalse(possible("/b/foto.jpg"))
+        XCTAssertFalse(possible("/a/foto.heic"))
+    }
+
+    /// Ohne Anmeldung in der Info.plist fragt die App unnötig nach dem Ordner.
+    func testInfoPlistDeclaresEveryOutputExtension() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Support/ConvToMe-Info.plist"))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let types = try XCTUnwrap(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+        let declared = Set(types.filter { $0["NSIsRelatedItemType"] as? Bool == true }
+            .flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] })
+        let opened = types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }.compactMap { UTType($0) }
+        let needed = Set(opened.flatMap(AppIdentity.registry.outputs).map(\.fileExtension))
+        XCTAssertFalse(needed.isEmpty)
+        XCTAssertTrue(needed.isSubset(of: declared), "Fehlt: \(needed.subtracting(declared))")
+    }
+}

@@ -1,0 +1,83 @@
+import ConvertEngine
+import Foundation
+
+/// Legt fertige Dateien ab und besorgt dafür den Zugriff der Sandbox.
+@MainActor
+final class OutputSaver {
+    private let settings: AppSettings
+    private let folders: FolderAccess
+
+    init(settings: AppSettings, folders: FolderAccess) {
+        self.settings = settings
+        self.folders = folders
+    }
+
+    /// Ordner für die Kopie. `nil` heißt: neben dem Original. Eingefügte Bilder haben keins und brauchen einen festen
+    /// Ordner; fehlt er, fragt die App. Wirft `CancellationError`, wenn der Nutzer abbricht.
+    func folder(isPasted: Bool) throws -> URL? {
+        guard isPasted || settings.location == .fixedFolder else { return nil }
+        if let folder = settings.fixedFolder, let end = folders.begin(folder) {
+            end()
+            return folder
+        }
+        guard let chosen = chooseFixedFolder() else { throw CancellationError() }
+        return chosen
+    }
+
+    @discardableResult
+    func chooseFixedFolder() -> URL? {
+        let folder = folders.choose(suggestion: settings.fixedFolder, message: loc(
+            "Wähle den Ordner, in dem Conv to me Dateien speichert.",
+            "Choose the folder where Conv to me saves files."))
+        if let folder { settings.fixedFolder = folder }
+        return folder
+    }
+
+    /// Erst die gemerkte Freigabe, dann als Nachbardatei ohne Rückfrage, zuletzt einmal nach dem Ordner fragen.
+    func save(_ file: URL, to destination: URL, source: URL) async throws -> URL {
+        let folder = destination.deletingLastPathComponent()
+        if let end = folders.begin(folder) { return try await Self.write(file, to: destination, then: end) }
+
+        if RelatedItem.isPossible(source: source, destination: destination),
+           try await Task.detached(operation: { try RelatedItem.save(file, to: destination, source: source) }).value {
+            return destination
+        }
+
+        guard let chosen = folders.choose(suggestion: folder, message: loc(
+            "Damit Conv to me hier speichern kann, gib bitte den Ordner „\(folder.lastPathComponent)“ frei. Das ist nur einmal nötig.",
+            "To save here, please allow access to the folder “\(folder.lastPathComponent)”. This is needed only once."))
+        else { throw CancellationError() }
+        // Wer hier einen anderen Ordner wählt, will offenbar dorthin speichern.
+        let target = FolderAccess.covers(chosen, folder) ? folder : chosen
+        guard let end = folders.begin(target) else { throw SaveError.noAccess(target) }
+        return try await Self.write(
+            file, to: target.appendingPathComponent(destination.lastPathComponent, isDirectory: false), then: end)
+    }
+
+    /// Kopieren kann bei großen Dateien dauern und läuft deshalb nicht im Hauptthread.
+    private static func write(_ file: URL, to destination: URL, then end: () -> Void) async throws -> URL {
+        defer { end() }
+        return try await Task.detached { try OutputWriter.save(file, to: destination) }.value
+    }
+}
+
+enum SaveError: Error {
+    case noAccess(URL)
+}
+
+/// Fehlertexte für die Oberfläche.
+enum ErrorText {
+    static func converting(_ error: Error, file: String) -> String {
+        switch error {
+        case ConversionError.unreadableSource:
+            loc("„\(file)“ ist beschädigt oder unvollständig.", "“\(file)” is damaged or incomplete.")
+        case SaveError.noAccess(let folder):
+            loc("Conv to me darf nicht in „\(folder.lastPathComponent)“ speichern. In den Einstellungen (⌘,) kannst du einen festen Ordner wählen.",
+                "Conv to me may not save in “\(folder.lastPathComponent)”. You can choose a fixed folder in the settings (⌘,).")
+        case let error as POSIXError:
+            loc("Speichern fehlgeschlagen: \(error.localizedDescription)", "Saving failed: \(error.localizedDescription)")
+        default:
+            loc("„\(file)“ ließ sich nicht umwandeln.", "“\(file)” could not be converted.")
+        }
+    }
+}

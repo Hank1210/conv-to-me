@@ -16,5 +16,6 @@ let package = Package(
         // SwiftUI-App, bleibt dünn.
         .executableTarget(name: "ConvToMeApp", dependencies: ["ConvertEngine"], swiftSettings: strict),
         .testTarget(name: "ConvertEngineTests", dependencies: ["ConvertEngine"], swiftSettings: strict),
+        .testTarget(name: "ConvToMeAppTests", dependencies: ["ConvToMeApp", "ConvertEngine"], swiftSettings: strict),
     ]
 )

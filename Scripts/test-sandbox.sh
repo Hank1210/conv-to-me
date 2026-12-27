@@ -1,0 +1,57 @@
+#!/bin/zsh
+# Prüft das Speichern in der echten App-Sandbox. Baut dafür eine eigene Test-App mit eigener Bundle-ID und arbeitet nur
+# mit erzeugten Bildern in build.noindex/sandbox-test. `swift test` läuft ohne Sandbox und kann das nicht prüfen.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ID="io.github.convtome.selftest"
+APP="$PWD/build.noindex/Conv Selbsttest.app"
+T="$PWD/build.noindex/sandbox-test"
+OUT="$PWD/build.noindex/sandbox-test.log"
+
+swift build -c release --product ConvToMeApp --scratch-path .build/selftest -Xswiftc -DSELFTEST >/dev/null
+BIN="$(swift build -c release --scratch-path .build/selftest --show-bin-path)"
+rm -rf "$APP" "$T"
+mkdir -p "$APP/Contents/MacOS" "$T"
+cp "$BIN/ConvToMeApp" "$APP/Contents/MacOS/"
+cp Support/ConvToMe-Info.plist "$APP/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string "$ID" "$APP/Contents/Info.plist"
+plutil -replace CFBundleName -string "Conv Selbsttest" "$APP/Contents/Info.plist"
+plutil -replace CFBundleDisplayName -string "Conv Selbsttest" "$APP/Contents/Info.plist"
+# Ordner öffnen kann nur die Test-App; so bekommt sie eine Freigabe ohne Dialog.
+plutil -insert CFBundleDocumentTypes.0.LSItemContentTypes.0 -string public.folder "$APP/Contents/Info.plist"
+codesign --force --sign - --entitlements Support/ConvToMe.entitlements "$APP" 2>/dev/null
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$LSREGISTER" -f "$APP"
+defaults delete "$ID" folderBookmarks >/dev/null 2>&1 || true
+
+cat > build.noindex/make-image.swift <<'S'
+import AppKit
+let c = CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+c.setFillColor(red: 0.2, green: 0.5, blue: 0.9, alpha: 1)
+c.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+for (path, type) in [(CommandLine.arguments[1], "public.heic"), (CommandLine.arguments[2], "public.png")] {
+    let d = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, type as CFString, 1, nil)!
+    CGImageDestinationAddImage(d, c.makeImage()!, nil)
+    precondition(CGImageDestinationFinalize(d))
+}
+S
+swift build.noindex/make-image.swift "$T/foto.heic" "$T/bild.png"
+BEFORE="$(shasum "$T/foto.heic" "$T/bild.png")"
+
+run() { : > "$OUT"; open -n -W --stdout "$OUT" -a "$APP" "$@"; cat "$OUT"; sleep 1; }
+FAILED=0
+expect() { if [[ "$2" == "$3" ]]; then echo "ok: $1"; else echo "FEHLER: $1"; print -r -- "erwartet: $3"; print -r -- "erhalten: $2"; FAILED=1; fi }
+trimmed() { sed 's/ *$//' | paste -sd'|' -; }
+
+expect "HEIC ohne Freigabe und ohne Frage" "$(run "$T/foto.heic" | trimmed)" "jpg foto.jpg|png foto.png|tiff foto.tiff"
+expect "PNG ohne Freigabe und ohne Frage" "$(run "$T/bild.png" | trimmed)" "jpg bild.jpg|heic bild.heic|tiff bild.tiff"
+expect "Namenskonflikt fragt nach dem Ordner" "$(run "$T/foto.heic" | trimmed)" \
+    "GEFRAGT|jpg nicht gespeichert|GEFRAGT|png nicht gespeichert|GEFRAGT|tiff nicht gespeichert"
+expect "Ordner freigeben" "$(run "$T" | trimmed)" "ORDNER true"
+expect "Freigabe gilt nach Neustart" "$(run "$T/foto.heic" | trimmed)" "jpg foto-1.jpg|png foto-1.png|tiff foto-1.tiff"
+expect "Originale unverändert" "$(shasum "$T/foto.heic" "$T/bild.png")" "$BEFORE"
+
+"$LSREGISTER" -u "$APP" || true
+rm -rf "$APP"
+exit $FAILED
