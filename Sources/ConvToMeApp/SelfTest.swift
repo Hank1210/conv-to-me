@@ -14,7 +14,13 @@ enum SelfTest {
 
     static func run(_ urls: [URL]) {
         Task {
-            for url in urls {
+            if urls.count > 1 {
+                await model.open(urls)
+                model.convert(to: model.formats[0])
+                await model.finish()
+                print(model.saved.map(\.lastPathComponent).joined(separator: " "), model.message ?? "")
+            }
+            for url in urls where urls.count == 1 {
                 if url.hasDirectoryPath {
                     print("ORDNER \(folders.choose(suggestion: url, message: "") != nil)")
                     continue
@@ -23,7 +29,7 @@ enum SelfTest {
                 for format in model.formats {
                     model.convert(to: format)
                     await model.finish()
-                    print(format.fileExtension, model.showsSaved ? model.lastSaved!.lastPathComponent : "nicht gespeichert",
+                    print(format.fileExtension, model.showsSaved ? model.saved[0].lastPathComponent : "nicht gespeichert",
                           model.message ?? "")
                 }
             }

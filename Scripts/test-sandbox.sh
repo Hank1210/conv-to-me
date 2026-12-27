@@ -37,6 +37,7 @@ for (path, type) in [(CommandLine.arguments[1], "public.heic"), (CommandLine.arg
 }
 S
 swift build.noindex/make-image.swift "$T/foto.heic" "$T/bild.png"
+cp "$T/foto.heic" "$T/a.heic"; cp "$T/foto.heic" "$T/b.heic"; cp "$T/bild.png" "$T/b.png"
 print -r -- $'Name;Preis\nTee;1,50' > "$T/preise.csv"
 print -r -- '[{"Name": "Tee"}]' > "$T/liste.json"
 textutil -convert docx -output "$T/brief.docx" "$T/preise.csv" -format txt
@@ -72,9 +73,12 @@ expect "Video ohne Freigabe, nur das zweite MP4 fragt" "$(run "$T/film.mov" | tr
 expect "Ton ohne Freigabe und ohne Frage" "$(run "$T/ton.wav" | trimmed)" "m4a ton.m4a|aiff ton.aiff"
 expect "Namenskonflikt fragt nach dem Ordner" "$(run "$T/foto.heic" | trimmed)" \
     "GEFRAGT|jpg nicht gespeichert|GEFRAGT|png nicht gespeichert|GEFRAGT|tiff nicht gespeichert"
+expect "Batch ohne Freigabe und ohne Frage" "$(run "$T/a.heic" "$T/b.heic" | trimmed)" "a.jpg b.jpg"
+expect "Batch mit Namenskonflikten fragt nur einmal" "$(run "$T/a.heic" "$T/b.heic" "$T/b.png" | trimmed)" "GEFRAGT|"
 expect "Ordner freigeben" "$(run "$T" | trimmed)" "ORDNER true"
 expect "Freigabe gilt nach Neustart" "$(run "$T/foto.heic" | trimmed)" "jpg foto-1.jpg|png foto-1.png|tiff foto-1.tiff"
-expect "Originale unverändert" "$(shasum "$T"/{bild.png,brief.docx,film.mov,foto.heic,liste.json,notiz.md,preise.csv,seite.html,ton.wav})" "$BEFORE"
+expect "Batch mit Freigabe" "$(run "$T/a.heic" "$T/b.heic" "$T/b.png" | trimmed)" "a-1.jpg b-1.jpg b-2.jpg"
+expect "Originale unverändert" "$(shasum "$T"/{a.heic,b.heic,b.png,bild.png,brief.docx,film.mov,foto.heic,liste.json,notiz.md,preise.csv,seite.html,ton.wav})" "$BEFORE"
 
 "$LSREGISTER" -u "$APP" || true
 rm -rf "$APP"

@@ -41,7 +41,7 @@ private struct FileCommands: View {
         Divider()
         Button(loc("Im Finder zeigen", "Show in Finder")) { model.showInFinder() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
-            .disabled(model.lastSaved == nil)
+            .disabled(model.saved.isEmpty)
     }
 }
 
@@ -67,8 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard model.isConverting else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = loc("Die Umwandlung läuft noch.", "The conversion is still running.")
-        alert.informativeText = loc("Beim Beenden wird sie abgebrochen. Das Original bleibt unverändert.",
-                                    "Quitting cancels it. The original stays unchanged.")
+        alert.informativeText = loc("Beim Beenden wird sie abgebrochen. Fertige Kopien und Originale bleiben.",
+                                    "Quitting cancels it. Finished copies and originals stay.")
         alert.addButton(withTitle: loc("Weiter umwandeln", "Keep converting"))
         alert.addButton(withTitle: loc("Abbrechen und beenden", "Cancel and quit"))
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }

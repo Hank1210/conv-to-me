@@ -6,6 +6,8 @@ import Foundation
 final class OutputSaver {
     private let settings: AppSettings
     private let folders: FolderAccess
+    /// Antworten auf die Frage nach einem Ordner, gültig für einen Durchlauf.
+    private var answers: [URL: URL] = [:]
 
     init(settings: AppSettings, folders: FolderAccess) {
         self.settings = settings
@@ -34,20 +36,32 @@ final class OutputSaver {
     }
 
     /// Klärt vor der Umwandlung, wohin gespeichert werden darf. Nach einem langen Video käme die Frage zu spät: Wer dann
-    /// abbricht, verlöre das Ergebnis. Wirft `CancellationError`, wenn der Nutzer abbricht.
-    func prepare(_ destination: URL, source: URL) throws -> URL {
-        let folder = destination.deletingLastPathComponent()
-        if let end = folders.begin(folder) {
-            end()
-            return destination
+    /// abbricht, verlöre das Ergebnis. Fragt höchstens einmal je Ordner und wirft `CancellationError`, wenn der Nutzer
+    /// abbricht.
+    func prepare(_ files: [(source: URL, destination: URL)]) throws -> [URL] {
+        answers = [:]
+        // Aus `foto.heic` und `foto.png` wird beide Male `foto.jpg`; die zweite Datei braucht dann einen anderen Namen.
+        var taken = Set<String>()
+        for (source, destination) in files {
+            let isFree = taken.insert(destination.path.lowercased()).inserted
+                && !FileManager.default.fileExists(atPath: destination.path)
+            let folder = destination.deletingLastPathComponent()
+            if let end = folders.begin(folder) {
+                end()
+            } else if !isFree || !RelatedItem.isPossible(source: source, destination: destination) {
+                _ = try ask(for: folder)
+            }
         }
-        if RelatedItem.isPossible(source: source, destination: destination),
-           !FileManager.default.fileExists(atPath: destination.path) { return destination }
-        return try ask(for: folder).appendingPathComponent(destination.lastPathComponent, isDirectory: false)
+        return files.map { _, destination in
+            // Wer einen anderen Ordner gewählt hat, bekommt dort alle Kopien, nicht nur die mit Namenskonflikt.
+            guard let folder = answers[destination.deletingLastPathComponent()] else { return destination }
+            return folder.appendingPathComponent(destination.lastPathComponent, isDirectory: false)
+        }
     }
 
     /// Fragt nach der Freigabe und gibt den Ordner zurück, in den gespeichert wird.
     private func ask(for folder: URL) throws -> URL {
+        if let known = answers[folder] { return known }
         guard let chosen = folders.choose(suggestion: folder, message: loc(
             "Damit Conv to me hier speichern kann, gib bitte den Ordner „\(folder.lastPathComponent)“ frei. Das ist nur einmal nötig.",
             "To save here, please allow access to the folder “\(folder.lastPathComponent)”. This is needed only once."))
@@ -56,6 +70,7 @@ final class OutputSaver {
         let target = FolderAccess.covers(chosen, folder) ? folder : chosen
         guard let end = folders.begin(target) else { throw SaveError.noAccess(target) }
         end()
+        answers[folder] = target
         return target
     }
 

@@ -234,6 +234,119 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), ["notiz.txt"])
     }
 
+    // MARK: Batch
+
+    func testBatchConvertsAllAndSkipsWhatIsAlreadyThere() async throws {
+        let model = makeModel(), jpeg = folder.appendingPathComponent("c.jpg")
+        try imageData(.jpeg).write(to: jpeg)
+        let archive = folder.appendingPathComponent("archiv.zip")
+        try Data("Text".utf8).write(to: archive)
+        let a = try makeImage("a.png"), b = try makeImage("b.png")
+        await model.open([a, b, jpeg, archive, a])
+        XCTAssertNil(model.message)
+        XCTAssertEqual(model.items.map(\.file.url), [a, b, jpeg])
+        XCTAssertEqual(model.unsupportedCount, 1)
+        XCTAssertEqual(model.formats, [.jpeg, .png, .heic, .tiff])
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(model.items.map(\.status), [.done(folder.appendingPathComponent("a.jpg")),
+                                                   .done(folder.appendingPathComponent("b.jpg")), .skipped])
+        XCTAssertEqual(model.progress, 1)
+        XCTAssertEqual(model.saved.count, 2)
+        XCTAssertTrue(model.showsSaved)
+        XCTAssertEqual(try names(in: folder), ["a.jpg", "a.png", "archiv.zip", "b.jpg", "b.png", "c.jpg"])
+    }
+
+    func testBatchWithoutCommonFormatKeepsTheOpenFile() async throws {
+        let model = makeModel(), image = try makeImage(), table = folder.appendingPathComponent("a.csv")
+        try Data("a;b\n1;2".utf8).write(to: table)
+        await model.open([image])
+        await model.open([image, table])
+        XCTAssertNotNil(model.message)
+        XCTAssertEqual(model.file?.url, image)
+    }
+
+    /// Eine kaputte Datei hält die übrigen nicht auf; derselbe Klick holt danach nur sie nach.
+    func testBatchContinuesAfterFailureAndRetriesOnlyTheRest() async throws {
+        let model = makeModel()
+        let files = try ["a.png", "b.png", "c.png"].map { try makeImage($0) }
+        await model.open(files)
+        let good = try Data(contentsOf: files[1])
+        try good.prefix(good.count / 2).write(to: files[1])
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertNil(model.message, "Im Batch steht der Fehler in der Liste")
+        guard case .failed = model.items[1].status else { return XCTFail("\(model.items[1].status)") }
+        XCTAssertEqual(try names(in: folder), ["a.jpg", "a.png", "b.png", "c.jpg", "c.png"])
+
+        try good.write(to: files[1])
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(model.saved.map(\.lastPathComponent), ["b.jpg"])
+        XCTAssertEqual(try names(in: folder), ["a.jpg", "a.png", "b.jpg", "b.png", "c.jpg", "c.png"])
+
+        // Mit anderer Qualität ist es ein neuer Auftrag für alle.
+        model.settings.options.imageQuality = 0.4
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(model.saved.map(\.lastPathComponent), ["a-1.jpg", "b-1.jpg", "c-1.jpg"])
+    }
+
+    func testBatchAsksOncePerFolderAndKeepsCopiesTogether() async throws {
+        let model = makeModel(), target = try makeFolder("Ziel")
+        await model.open(try ["a.png", "b.png", "c.png"].map { try makeImage($0) })
+        try Data().write(to: folder.appendingPathComponent("b.jpg"))
+        try lockFolder()
+        answers = [target]
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(questions, 1)
+        XCTAssertEqual(try names(in: target), ["a.jpg", "b.jpg", "c.jpg"])
+    }
+
+    func testBatchDecliningTheQuestionConvertsNothing() async throws {
+        let model = makeModel(), gif = folder.appendingPathComponent("a.gif")
+        try imageData(.gif).write(to: gif)
+        // Beide würden zu a.jpg; das zweite braucht eine Freigabe.
+        await model.open([gif, try makeImage("a.png")])
+        try lockFolder()
+        model.convert(to: .jpeg)
+        await model.finish()
+        XCTAssertEqual(questions, 1)
+        XCTAssertNil(model.message)
+        XCTAssertEqual(model.items.map(\.status), [.waiting, .waiting])
+        XCTAssertEqual(try names(in: folder), ["a.gif", "a.png"])
+    }
+
+    func testBatchCancelKeepsFinishedFiles() async throws {
+        /// Hält bei der zweiten Datei an, bis abgebrochen wird.
+        struct Waiting: Converter {
+            let reached: XCTestExpectation
+            let supportedInputs: [UTType] = [.png]
+            func outputs(for input: UTType) -> [OutputFormat] { [.jpeg] }
+            func convert(job: ConversionJob, progress: @escaping ProgressHandler) async throws -> URL {
+                if job.source.lastPathComponent == "b.png" {
+                    reached.fulfill()
+                    try await Task.sleep(for: .seconds(60))
+                }
+                try Data("x".utf8).write(to: job.destination)
+                return job.destination
+            }
+        }
+        let reached = expectation(description: "zweite Datei")
+        let model = ConversionModel(registry: ConverterRegistry([Waiting(reached: reached)]), defaults: defaults) { _, _ in nil }
+        await model.open(try ["a.png", "b.png", "c.png"].map { try makeImage($0) })
+        model.convert(to: .jpeg)
+        await fulfillment(of: [reached], timeout: 10)
+        XCTAssertEqual(model.finishedCount, 1)
+        model.cancel()
+        await model.finish()
+        XCTAssertEqual(model.items.map(\.status), [.done(folder.appendingPathComponent("a.jpg")), .waiting, .waiting])
+        XCTAssertFalse(model.showsSaved)
+        XCTAssertNil(model.message)
+        XCTAssertEqual(try names(in: folder), ["a.jpg", "a.png", "b.png", "c.png"])
+    }
+
     func testRelatedItemOnlyForSameNameWithOtherExtension() {
         let source = URL(fileURLWithPath: "/a/foto.HEIC")
         let possible = { (path: String) in

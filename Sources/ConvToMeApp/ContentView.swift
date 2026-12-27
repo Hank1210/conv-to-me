@@ -1,5 +1,6 @@
 import ConvertEngine
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Bindable var model: ConversionModel
@@ -7,23 +8,23 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if let file = model.file {
-                FileView(model: model, file: file)
-            } else {
+            if model.items.isEmpty {
                 EmptyState(isDropTarget: isDropTarget) { model.showOpenPanel() }
+            } else {
+                FileView(model: model)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .frame(minWidth: 500, minHeight: 360)
+        .frame(minWidth: 500, minHeight: model.isBatch ? 480 : 360)
         .overlay {
-            if isDropTarget, model.file != nil {
+            if isDropTarget, !model.items.isEmpty {
                 Rectangle().strokeBorder(Color.accentColor, lineWidth: 4)
             }
         }
         .overlay(alignment: .bottom) {
-            if model.showsSaved, let url = model.lastSaved {
-                SavedToast(url: url, show: model.showInFinder) { model.showsSaved = false }
-                    .padding(.bottom, 16)
+            if model.showsSaved {
+                SavedToast(urls: model.saved, show: model.showInFinder) { model.showsSaved = false }
+                    .padding(.bottom, model.isBatch ? 4 : 16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -46,7 +47,7 @@ private struct EmptyState: View {
         Button(action: open) {
             VStack(spacing: 12) {
                 Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 48, weight: .light))
-                Text(loc("Datei hierher ziehen", "Drop a file here")).font(.title2)
+                Text(loc("Dateien hierher ziehen", "Drop files here")).font(.title2)
                 Text(loc("Oder klicken zum Auswählen. ⌘V fügt Bilder und Text ein.",
                          "Or click to choose. ⌘V pastes images and text.")).font(.callout)
             }
@@ -66,23 +67,28 @@ private struct EmptyState: View {
 
 private struct FileView: View {
     let model: ConversionModel
-    let file: InputFile
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
-                Image(nsImage: NSWorkspace.shared.icon(for: file.type)).resizable().frame(width: 40, height: 40)
+                Image(nsImage: NSWorkspace.shared.icon(for: model.items[0].file.type))
+                    .resizable().frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: file.url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: title).font(.headline).lineLimit(1).truncationMode(.middle)
                     Text(verbatim: details).font(.callout).foregroundStyle(.secondary)
                 }
             }
+            if model.isBatch { BatchList(items: model.items) }
             // Bei der Textkodierung bleibt das Format gleich, deshalb eine eigene Zeile.
             buttons(loc("Umwandeln in:", "Convert to:")) { $0.category != .text }
             buttons(loc("Textkodierung ändern in:", "Change text encoding to:")) { $0.category == .text }
             if model.isConverting {
                 HStack {
                     ProgressView(value: model.progress)
+                    if model.isBatch {
+                        Text(loc("\(model.finishedCount) von \(model.items.count)",
+                                 "\(model.finishedCount) of \(model.items.count)")).monospacedDigit().fixedSize()
+                    }
                     Button(loc("Abbrechen", "Cancel")) { model.cancel() }.keyboardShortcut(.cancelAction)
                 }
             }
@@ -93,22 +99,23 @@ private struct FileView: View {
                         if offers(.video) { VideoOptions(settings: model.settings) }
                         if model.formats.contains(.m4a) { AudioOptions(settings: model.settings) }
                         if model.formats.contains(.pdf) { DocumentOptions(settings: model.settings) }
-                        if file.type == OutputFormat.markdown.type { MarkdownOptions(settings: model.settings) }
+                        if contains(OutputFormat.markdown.type) { MarkdownOptions(settings: model.settings) }
                         // Bei JSON stehen die Spaltennamen schon in den Daten.
-                        if file.type == .commaSeparatedText { TableOptions(settings: model.settings) }
-                        if file.type == .json { CSVOptions(settings: model.settings) }
+                        if contains(.commaSeparatedText) { TableOptions(settings: model.settings) }
+                        if contains(.json) { CSVOptions(settings: model.settings) }
                         if offers(.text) { TextOptions(settings: model.settings) }
                     }
                     .padding(.top, 8)
                 }
                 .disabled(model.isConverting)
             }
-            Spacer(minLength: 0)
+            if !model.isBatch { Spacer(minLength: 0) }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func contains(_ type: UTType) -> Bool { model.items.contains { $0.file.type == type } }
     private func offers(_ category: FormatCategory) -> Bool { model.formats.contains { $0.category == category } }
     private var hasOptions: Bool {
         offers(.image) || offers(.video) || model.formats.contains(.m4a) || offers(.document) || offers(.data) || offers(.text)
@@ -132,9 +139,63 @@ private struct FileView: View {
         }
     }
 
+    private var title: String {
+        model.file?.url.lastPathComponent ?? loc("\(model.items.count) Dateien", "\(model.items.count) files")
+    }
+
     private var details: String {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(file.bytes), countStyle: .file)
-        return [file.type.localizedDescription, size].compactMap { $0 }.joined(separator: " · ")
+        let bytes = model.items.reduce(0) { $0 + Int64($1.file.bytes) }
+        var parts = [ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)]
+        if let kind = model.file?.type.localizedDescription { parts.insert(kind, at: 0) }
+        let failed = model.items.count { if case .failed = $0.status { true } else { false } }
+        if model.isBatch, failed > 0 { parts.append(loc("\(failed) fehlgeschlagen", "\(failed) failed")) }
+        if model.unsupportedCount > 0 {
+            parts.append(loc("\(model.unsupportedCount) nicht unterstützt", "\(model.unsupportedCount) not supported"))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Dateien eines Batches mit ihrem Stand.
+private struct BatchList: View {
+    let items: [ConversionItem]
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List(items) { item in
+                HStack(spacing: 8) {
+                    Image(nsImage: NSWorkspace.shared.icon(for: item.file.type)).resizable().frame(width: 20, height: 20)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: item.file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        if case .failed(let reason) = item.status {
+                            Text(verbatim: reason).font(.caption).foregroundStyle(.orange).lineLimit(3)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    status(item.status)
+                }
+                .help(item.file.url.path)
+            }
+            .listStyle(.bordered)
+            .frame(minHeight: 120)
+            .onChange(of: items.first { $0.status == .working }?.id) { _, id in if let id { proxy.scrollTo(id) } }
+        }
+    }
+
+    @ViewBuilder
+    private func status(_ status: ConversionItem.Status) -> some View {
+        switch status {
+        case .waiting: EmptyView()
+        case .working: ProgressView().controlSize(.small)
+        case .done:
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                .accessibilityLabel(loc("Gespeichert", "Saved"))
+        case .skipped:
+            Text(loc("Schon im Zielformat", "Already in this format")).font(.caption).foregroundStyle(.secondary)
+        case .failed:
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                .accessibilityLabel(loc("Fehlgeschlagen", "Failed"))
+        }
     }
 }
 
@@ -259,7 +320,7 @@ struct TextOptions: View {
 }
 
 private struct SavedToast: View {
-    let url: URL
+    let urls: [URL]
     let show: () -> Void
     let close: () -> Void
 
@@ -268,7 +329,8 @@ private struct SavedToast: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             VStack(alignment: .leading, spacing: 1) {
                 Text(loc("Fertig", "Done")).fontWeight(.medium)
-                Text(verbatim: url.lastPathComponent)
+                Text(verbatim: urls.count == 1 ? urls[0].lastPathComponent
+                     : loc("\(urls.count) Dateien gespeichert", "\(urls.count) files saved"))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Button(loc("Im Finder zeigen", "Show in Finder"), action: show)
@@ -278,7 +340,7 @@ private struct SavedToast: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
         .frame(maxWidth: 400)
-        .task(id: url) {
+        .task(id: urls) {
             try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { close() }
         }

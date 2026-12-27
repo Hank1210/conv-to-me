@@ -26,12 +26,15 @@ final class RegistryTests: XCTestCase {
         XCTAssertEqual(registry.outputs(for: .quickTimeMovie), [.h264, .hevc])
     }
 
-    func testBatchOffersOnlyCommonFormats() {
+    func testBatchOffersFormatsThatFitEveryFile() {
         let registry = ConverterRegistry([
             DummyConverter(supportedInputs: [.png], formats: [.jpeg, .h264]),
             DummyConverter(supportedInputs: [.heic], formats: [.png, .jpeg]),
         ])
-        XCTAssertEqual(registry.outputs(forAll: [.png, .heic]), [.jpeg])
+        // PNG ist für die PNG-Datei schon erreicht, H.264 geht für HEIC nicht.
+        XCTAssertEqual(registry.outputs(forAll: [.png, .heic, .png]), [.png, .jpeg])
+        XCTAssertTrue(registry.isAlready(.png, in: .png))
+        XCTAssertFalse(registry.isAlready(.heic, in: .png))
         XCTAssertEqual(registry.outputs(forAll: [.png, .plainText]), [])
     }
 
