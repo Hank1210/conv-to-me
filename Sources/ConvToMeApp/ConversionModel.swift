@@ -57,13 +57,17 @@ final class ConversionModel {
 
     /// Bilddaten ohne Datei, etwa ein Bildschirmfoto aus der Zwischenablage.
     func open(imageData: Data) async {
+        await open(pasted: imageData, name: loc("Eingefügtes Bild", "Pasted image"))
+    }
+
+    private func open(pasted data: Data, name: String) async {
         guard !isConverting else { return }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("Pasted-\(UUID().uuidString)", isDirectory: true)
-        let url = folder.appendingPathComponent(loc("Eingefügtes Bild", "Pasted image"), isDirectory: false)
+        let url = folder.appendingPathComponent(name, isDirectory: false)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try imageData.write(to: url)
+            try data.write(to: url)
         } catch {
             message = ErrorText.converting(error, file: url.lastPathComponent)
             return
@@ -78,9 +82,11 @@ final class ConversionModel {
             await open(urls)
         } else if let data = pasteboard.data(forType: .tiff) ?? pasteboard.data(forType: .png) {
             await open(imageData: data)
+        } else if let text = pasteboard.string(forType: .string), !text.isEmpty {
+            await open(pasted: Data(text.utf8), name: loc("Eingefügter Text", "Pasted text") + ".txt")
         } else {
-            message = loc("In der Zwischenablage ist keine Datei und kein Bild.",
-                          "The clipboard contains no file or image.")
+            message = loc("In der Zwischenablage ist keine Datei, kein Bild und kein Text.",
+                          "The clipboard contains no file, image or text.")
         }
     }
 

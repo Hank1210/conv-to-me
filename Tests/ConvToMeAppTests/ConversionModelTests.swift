@@ -190,6 +190,21 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), ["preise.csv", "preise.md"])
     }
 
+    func testPastedText() async throws {
+        let model = makeModel(), target = try makeFolder("Ziel")
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("Hallo", forType: .string)
+        await model.paste(from: pasteboard)
+        XCTAssertEqual(model.formats.prefix(4), [.pdf, .docx, .rtf, .html])
+        answers = [target]
+        model.convert(to: .pdf)
+        await model.finish()
+        XCTAssertNil(model.message)
+        XCTAssertEqual(try names(in: target).map { ($0 as NSString).pathExtension }, ["pdf"])
+    }
+
     func testUnknownCharacterIsNamed() async throws {
         let model = makeModel(), source = folder.appendingPathComponent("notiz.txt")
         try Data("5 €".utf8).write(to: source)

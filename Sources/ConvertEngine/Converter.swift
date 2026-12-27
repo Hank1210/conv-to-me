@@ -40,6 +40,8 @@ public enum ConversionError: Error, Equatable {
     case unsupported(input: String, format: String)
     /// Die Quelle ist beschädigt oder nicht das, was ihr Typ verspricht.
     case unreadableSource
+    /// Die Quelle ist mit einem Kennwort verschlüsselt.
+    case passwordProtected
     case encodingFailed
     /// Die Quelle ist lesbar, enthält aber keine Zeilen und Spalten.
     case noTable

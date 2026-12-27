@@ -12,7 +12,7 @@ final class OutputSaver {
         self.folders = folders
     }
 
-    /// Ordner für die Kopie. `nil` heißt: neben dem Original. Eingefügte Bilder haben keins und brauchen einen festen
+    /// Ordner für die Kopie. `nil` heißt: neben dem Original. Eingefügte Bilder und Texte haben keins und brauchen einen festen
     /// Ordner; fehlt er, fragt die App. Wirft `CancellationError`, wenn der Nutzer abbricht.
     func folder(isPasted: Bool) throws -> URL? {
         guard isPasted || settings.location == .fixedFolder else { return nil }
@@ -71,6 +71,9 @@ enum ErrorText {
         switch error {
         case ConversionError.unreadableSource:
             loc("„\(file)“ ist beschädigt oder unvollständig.", "“\(file)” is damaged or incomplete.")
+        case ConversionError.passwordProtected:
+            loc("„\(file)“ ist mit einem Kennwort geschützt. Speichere sie zuerst ohne Kennwort.",
+                "“\(file)” is password-protected. Save it without a password first.")
         case ConversionError.noTable:
             loc("„\(file)“ enthält keine Tabelle, die sich umwandeln lässt.",
                 "“\(file)” contains no table that can be converted.")

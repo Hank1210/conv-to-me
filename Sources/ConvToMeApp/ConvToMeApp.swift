@@ -5,7 +5,7 @@ import SwiftUI
 enum AppIdentity {
     static let name = "Conv to me"
     /// Alle verfügbaren Backends; neue werden nur hier eingetragen.
-    static let registry = ConverterRegistry([ImageIOConverter(), DataConverter()])
+    static let registry = ConverterRegistry([ImageIOConverter(), DocumentConverter(), DataConverter()])
 }
 
 @main

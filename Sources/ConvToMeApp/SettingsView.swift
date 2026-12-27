@@ -20,11 +20,12 @@ struct SettingsView: View {
                         Button(loc("Wählen …", "Choose…")) { model.saver.chooseFixedFolder() }
                     }
                 }
-                Text(loc("Eingefügte Bilder landen immer im festen Ordner.",
-                         "Pasted images are always saved in the fixed folder."))
+                Text(loc("Eingefügte Bilder und Texte landen immer im festen Ordner.",
+                         "Pasted images and text are always saved in the fixed folder."))
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section(loc("Bilder", "Images")) { ImageOptions(settings: settings) }
+            Section(loc("Dokumente", "Documents")) { DocumentOptions(settings: settings) }
             Section(loc("Tabellen und Text", "Tables and text")) {
                 TableOptions(settings: settings)
                 CSVOptions(settings: settings)

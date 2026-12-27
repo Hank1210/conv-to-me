@@ -47,8 +47,8 @@ private struct EmptyState: View {
             VStack(spacing: 12) {
                 Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 48, weight: .light))
                 Text(loc("Datei hierher ziehen", "Drop a file here")).font(.title2)
-                Text(loc("Oder klicken zum Auswählen. ⌘V fügt ein Bild ein.",
-                         "Or click to choose. ⌘V pastes an image.")).font(.callout)
+                Text(loc("Oder klicken zum Auswählen. ⌘V fügt Bilder und Text ein.",
+                         "Or click to choose. ⌘V pastes images and text.")).font(.callout)
             }
             .foregroundStyle(isDropTarget ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -90,6 +90,7 @@ private struct FileView: View {
                 DisclosureGroup(loc("Optionen", "Options")) {
                     VStack(alignment: .leading, spacing: 8) {
                         if offers(.image) { ImageOptions(settings: model.settings) }
+                        if model.formats.contains(.pdf) { DocumentOptions(settings: model.settings) }
                         // Bei JSON stehen die Spaltennamen schon in den Daten.
                         if file.type == .commaSeparatedText { TableOptions(settings: model.settings) }
                         if file.type == .json { CSVOptions(settings: model.settings) }
@@ -106,7 +107,7 @@ private struct FileView: View {
     }
 
     private func offers(_ category: FormatCategory) -> Bool { model.formats.contains { $0.category == category } }
-    private var hasOptions: Bool { offers(.image) || offers(.data) || offers(.text) }
+    private var hasOptions: Bool { offers(.image) || offers(.document) || offers(.data) || offers(.text) }
 
     @ViewBuilder
     private func buttons(_ title: String, where belongs: (OutputFormat) -> Bool) -> some View {
@@ -168,6 +169,18 @@ struct ImageOptions: View {
             Toggle(loc("Farben in sRGB umwandeln", "Convert colors to sRGB"), isOn: $settings.options.convertsToSRGB)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct DocumentOptions: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Picker(loc("Seitenformat:", "Page size:"), selection: $settings.options.pageSize) {
+            Text(verbatim: "A4").tag(ConversionOptions.PageSize.a4)
+            Text(verbatim: "US Letter").tag(ConversionOptions.PageSize.letter)
+        }
+        .fixedSize()
     }
 }
 
