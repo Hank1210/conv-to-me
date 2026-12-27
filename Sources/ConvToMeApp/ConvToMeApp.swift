@@ -5,7 +5,8 @@ import SwiftUI
 enum AppIdentity {
     static let name = "Conv to me"
     /// Alle verfügbaren Backends; neue werden nur hier eingetragen.
-    static let registry = ConverterRegistry([ImageIOConverter(), DocumentConverter(), MarkdownConverter(), DataConverter()])
+    static let registry = ConverterRegistry([ImageIOConverter(), DocumentConverter(), MarkdownConverter(), DataConverter(),
+                                             AVFoundationConverter()])
 }
 
 @main
@@ -59,6 +60,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #else
         Task { await model.open(urls) }
         #endif
+    }
+
+    /// Beendet erst, wenn die Umwandlung ihre Arbeitsdateien aufgeräumt hat; bei Videos können das viele GB sein.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.isConverting else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = loc("Die Umwandlung läuft noch.", "The conversion is still running.")
+        alert.informativeText = loc("Beim Beenden wird sie abgebrochen. Das Original bleibt unverändert.",
+                                    "Quitting cancels it. The original stays unchanged.")
+        alert.addButton(withTitle: loc("Weiter umwandeln", "Keep converting"))
+        alert.addButton(withTitle: loc("Abbrechen und beenden", "Cancel and quit"))
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        Task {
+            model.cancel()
+            await model.finish()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

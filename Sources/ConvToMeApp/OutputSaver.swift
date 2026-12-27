@@ -33,6 +33,32 @@ final class OutputSaver {
         return folder
     }
 
+    /// Klärt vor der Umwandlung, wohin gespeichert werden darf. Nach einem langen Video käme die Frage zu spät: Wer dann
+    /// abbricht, verlöre das Ergebnis. Wirft `CancellationError`, wenn der Nutzer abbricht.
+    func prepare(_ destination: URL, source: URL) throws -> URL {
+        let folder = destination.deletingLastPathComponent()
+        if let end = folders.begin(folder) {
+            end()
+            return destination
+        }
+        if RelatedItem.isPossible(source: source, destination: destination),
+           !FileManager.default.fileExists(atPath: destination.path) { return destination }
+        return try ask(for: folder).appendingPathComponent(destination.lastPathComponent, isDirectory: false)
+    }
+
+    /// Fragt nach der Freigabe und gibt den Ordner zurück, in den gespeichert wird.
+    private func ask(for folder: URL) throws -> URL {
+        guard let chosen = folders.choose(suggestion: folder, message: loc(
+            "Damit Conv to me hier speichern kann, gib bitte den Ordner „\(folder.lastPathComponent)“ frei. Das ist nur einmal nötig.",
+            "To save here, please allow access to the folder “\(folder.lastPathComponent)”. This is needed only once."))
+        else { throw CancellationError() }
+        // Wer hier einen anderen Ordner wählt, will offenbar dorthin speichern.
+        let target = FolderAccess.covers(chosen, folder) ? folder : chosen
+        guard let end = folders.begin(target) else { throw SaveError.noAccess(target) }
+        end()
+        return target
+    }
+
     /// Erst die gemerkte Freigabe, dann als Nachbardatei ohne Rückfrage, zuletzt einmal nach dem Ordner fragen.
     func save(_ file: URL, to destination: URL, source: URL) async throws -> URL {
         let folder = destination.deletingLastPathComponent()
@@ -43,12 +69,7 @@ final class OutputSaver {
             return destination
         }
 
-        guard let chosen = folders.choose(suggestion: folder, message: loc(
-            "Damit Conv to me hier speichern kann, gib bitte den Ordner „\(folder.lastPathComponent)“ frei. Das ist nur einmal nötig.",
-            "To save here, please allow access to the folder “\(folder.lastPathComponent)”. This is needed only once."))
-        else { throw CancellationError() }
-        // Wer hier einen anderen Ordner wählt, will offenbar dorthin speichern.
-        let target = FolderAccess.covers(chosen, folder) ? folder : chosen
+        let target = try ask(for: folder)
         guard let end = folders.begin(target) else { throw SaveError.noAccess(target) }
         return try await Self.write(
             file, to: target.appendingPathComponent(destination.lastPathComponent, isDirectory: false), then: end)
@@ -74,6 +95,17 @@ enum ErrorText {
         case ConversionError.passwordProtected:
             loc("„\(file)“ ist mit einem Kennwort geschützt. Speichere sie zuerst ohne Kennwort.",
                 "“\(file)” is password-protected. Save it without a password first.")
+        case ConversionError.copyProtected:
+            loc("„\(file)“ ist kopiergeschützt und lässt sich nicht umwandeln.",
+                "“\(file)” is copy-protected and cannot be converted.")
+        case ConversionError.noAudio:
+            loc("„\(file)“ enthält keinen Ton.", "“\(file)” contains no audio.")
+        case ConversionError.noVideo:
+            loc("„\(file)“ enthält kein Video, nur Ton.", "“\(file)” contains no video, only audio.")
+        case ConversionError.unsupportedAudio:
+            loc("Das Tonformat in „\(file)“ kann macOS nicht lesen.", "macOS cannot read the audio format in “\(file)”.")
+        case ConversionError.tooLong:
+            loc("„\(file)“ ist zu lang für AIFF. Wähle WAV oder M4A.", "“\(file)” is too long for AIFF. Choose WAV or M4A.")
         case ConversionError.noTable:
             loc("„\(file)“ enthält keine Tabelle, die sich umwandeln lässt.",
                 "“\(file)” contains no table that can be converted.")

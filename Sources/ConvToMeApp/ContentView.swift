@@ -90,6 +90,8 @@ private struct FileView: View {
                 DisclosureGroup(loc("Optionen", "Options")) {
                     VStack(alignment: .leading, spacing: 8) {
                         if offers(.image) { ImageOptions(settings: model.settings) }
+                        if offers(.video) { VideoOptions(settings: model.settings) }
+                        if model.formats.contains(.m4a) { AudioOptions(settings: model.settings) }
                         if model.formats.contains(.pdf) { DocumentOptions(settings: model.settings) }
                         if file.type == OutputFormat.markdown.type { MarkdownOptions(settings: model.settings) }
                         // Bei JSON stehen die Spaltennamen schon in den Daten.
@@ -108,7 +110,9 @@ private struct FileView: View {
     }
 
     private func offers(_ category: FormatCategory) -> Bool { model.formats.contains { $0.category == category } }
-    private var hasOptions: Bool { offers(.image) || offers(.document) || offers(.data) || offers(.text) }
+    private var hasOptions: Bool {
+        offers(.image) || offers(.video) || model.formats.contains(.m4a) || offers(.document) || offers(.data) || offers(.text)
+    }
 
     @ViewBuilder
     private func buttons(_ title: String, where belongs: (OutputFormat) -> Bool) -> some View {
@@ -170,6 +174,34 @@ struct ImageOptions: View {
             Toggle(loc("Farben in sRGB umwandeln", "Convert colors to sRGB"), isOn: $settings.options.convertsToSRGB)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct VideoOptions: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(loc("Auflösung:", "Resolution:"), selection: $settings.options.videoResolution) {
+                Text(loc("Wie Original", "Same as original")).tag(ConversionOptions.VideoResolution.original)
+                Text(loc("Höchstens 1080p", "Up to 1080p")).tag(ConversionOptions.VideoResolution.p1080)
+                Text(loc("Höchstens 720p", "Up to 720p")).tag(ConversionOptions.VideoResolution.p720)
+            }
+            .fixedSize()
+            Toggle(loc("Aufnahmeort, Gerät und Titel entfernen", "Remove location, device and title"),
+                   isOn: $settings.options.removesVideoMetadata)
+        }
+    }
+}
+
+struct AudioOptions: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Picker(loc("Tonqualität (M4A):", "Audio quality (M4A):"), selection: $settings.options.aacBitrate) {
+            ForEach([128, 192, 256], id: \.self) { Text(verbatim: "\($0) kbit/s").tag($0) }
+        }
+        .fixedSize()
     }
 }
 

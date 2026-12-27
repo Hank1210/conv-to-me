@@ -127,9 +127,14 @@ final class ConversionModel {
         progress = 0
         showsSaved = false
         task = Task {
+            // Sonst schläft der Mac bei einem langen Video ein.
+            let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Converting")
+            defer { ProcessInfo.processInfo.endActivity(activity) }
             do {
-                let job = ConversionJob(source: file.url, inputType: file.type, format: format,
-                                        options: settings.options, folder: try saver.folder(isPasted: file.isPasted))
+                let planned = ConversionJob(source: file.url, inputType: file.type, format: format,
+                                            folder: try saver.folder(isPasted: file.isPasted))
+                let job = ConversionJob(source: file.url, inputType: file.type, format: format, options: settings.options,
+                                        destination: try saver.prepare(planned.destination, source: file.url))
                 let runner = ConversionRunner(registry: registry) { [saver] result, destination in
                     try await saver.save(result, to: destination, source: file.url)
                 }

@@ -84,6 +84,26 @@
 			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Video or audio</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.quicktime-movie</string>
+				<string>public.mpeg-4</string>
+				<string>com.apple.m4v-video</string>
+				<string>com.microsoft.waveform-audio</string>
+				<string>public.aiff-audio</string>
+				<string>public.aifc-audio</string>
+				<string>com.apple.m4a-audio</string>
+				<string>public.mp3</string>
+				<string>com.apple.coreaudio-format</string>
+			</array>
+		</dict>
+		<dict>
 			<!-- Alle Zielendungen: Damit darf die App „foto.jpg“ ohne Rückfrage neben „foto.heic“ anlegen. -->
 			<key>CFBundleTypeName</key>
 			<string>Converted copy</string>
@@ -94,7 +114,8 @@
 			<key>CFBundleTypeExtensions</key>
 			<array><string>jpg</string><string>png</string><string>heic</string><string>tiff</string>
 				<string>json</string><string>csv</string><string>md</string><string>txt</string>
-				<string>pdf</string><string>docx</string><string>rtf</string><string>html</string></array>
+				<string>pdf</string><string>docx</string><string>rtf</string><string>html</string>
+				<string>mp4</string><string>m4a</string><string>wav</string><string>aiff</string></array>
 			<key>NSIsRelatedItemType</key>
 			<true/>
 		</dict>

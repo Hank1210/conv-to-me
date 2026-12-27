@@ -25,6 +25,10 @@ struct SettingsView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section(loc("Bilder", "Images")) { ImageOptions(settings: settings) }
+            Section(loc("Video und Audio", "Video and audio")) {
+                VideoOptions(settings: settings)
+                AudioOptions(settings: settings)
+            }
             Section(loc("Dokumente", "Documents")) {
                 DocumentOptions(settings: settings)
                 MarkdownOptions(settings: settings)

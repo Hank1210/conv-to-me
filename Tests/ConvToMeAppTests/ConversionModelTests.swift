@@ -146,6 +146,25 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), ["foto.png"])
     }
 
+    /// Bei einem langen Video käme die Frage nach dem Ordner sonst erst nach getaner Arbeit.
+    func testAsksForTheFolderBeforeConverting() async throws {
+        struct Failing: Converter {
+            let supportedInputs: [UTType] = [.png]
+            func outputs(for input: UTType) -> [OutputFormat] { [.png] }
+            func convert(job: ConversionJob, progress: @escaping ProgressHandler) async throws -> URL { throw ConversionError.encodingFailed }
+        }
+        let model = ConversionModel(registry: ConverterRegistry([Failing()]), defaults: defaults) { [unowned self] _, _ in
+            questions += 1
+            return nil
+        }
+        await model.open([try makeImage()])
+        try lockFolder()
+        model.convert(to: .png)
+        await model.finish()
+        XCTAssertEqual(questions, 1)
+        XCTAssertNil(model.message, "Die Umwandlung lief schon")
+    }
+
     func testCancelLeavesNoFile() async throws {
         let model = makeModel()
         await model.open([try makeImage()])

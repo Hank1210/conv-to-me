@@ -42,6 +42,13 @@ print -r -- '[{"Name": "Tee"}]' > "$T/liste.json"
 textutil -convert docx -output "$T/brief.docx" "$T/preise.csv" -format txt
 print -r -- '<h1>Titel</h1><p>Text</p>' > "$T/seite.html"
 print -r -- $'# Titel\n\n- [x] Punkt' > "$T/notiz.md"
+cat > build.noindex/main.swift <<'S'
+import Foundation
+try await TestMedia.movie(URL(fileURLWithPath: CommandLine.arguments[1]))
+try TestMedia.sound(URL(fileURLWithPath: CommandLine.arguments[2]))
+S
+swiftc -target "$(uname -m)-apple-macosx14.0" -o build.noindex/make-media build.noindex/main.swift Tests/ConvertEngineTests/TestMedia.swift
+build.noindex/make-media "$T/film.mov" "$T/ton.wav"
 BEFORE="$(shasum "$T"/*)"
 
 run() { : > "$OUT"; open -n -W --stdout "$OUT" -a "$APP" "$@"; cat "$OUT"; sleep 1; }
@@ -60,11 +67,14 @@ expect "HTML ohne Freigabe und ohne Frage" "$(run "$T/seite.html" | trimmed)" \
     "pdf seite.pdf|docx seite.docx|rtf seite.rtf|txt seite.txt|md seite.md"
 expect "Markdown ohne Freigabe und ohne Frage" "$(run "$T/notiz.md" | trimmed)" \
     "pdf notiz.pdf|docx notiz.docx|rtf notiz.rtf|html notiz.html|txt notiz.txt"
+expect "Video ohne Freigabe, nur das zweite MP4 fragt" "$(run "$T/film.mov" | trimmed)" \
+    "mp4 film.mp4|GEFRAGT|mp4 nicht gespeichert|m4a film.m4a"
+expect "Ton ohne Freigabe und ohne Frage" "$(run "$T/ton.wav" | trimmed)" "m4a ton.m4a|aiff ton.aiff"
 expect "Namenskonflikt fragt nach dem Ordner" "$(run "$T/foto.heic" | trimmed)" \
     "GEFRAGT|jpg nicht gespeichert|GEFRAGT|png nicht gespeichert|GEFRAGT|tiff nicht gespeichert"
 expect "Ordner freigeben" "$(run "$T" | trimmed)" "ORDNER true"
 expect "Freigabe gilt nach Neustart" "$(run "$T/foto.heic" | trimmed)" "jpg foto-1.jpg|png foto-1.png|tiff foto-1.tiff"
-expect "Originale unverändert" "$(shasum "$T"/{bild.png,brief.docx,foto.heic,liste.json,notiz.md,preise.csv,seite.html})" "$BEFORE"
+expect "Originale unverändert" "$(shasum "$T"/{bild.png,brief.docx,film.mov,foto.heic,liste.json,notiz.md,preise.csv,seite.html,ton.wav})" "$BEFORE"
 
 "$LSREGISTER" -u "$APP" || true
 rm -rf "$APP"

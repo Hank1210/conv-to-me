@@ -9,6 +9,8 @@ public struct ConversionOptions: Equatable, Codable, Sendable {
     public var removesMetadata = true
     public var convertsToSRGB = true
     public var videoResolution = VideoResolution.original
+    /// Aufnahmeort, Gerät und Titel. Das Aufnahmedatum bleibt.
+    public var removesVideoMetadata = true
     /// In kbit/s: 128, 192 oder 256.
     public var aacBitrate = 192
     public var pageSize = PageSize.a4
@@ -34,6 +36,7 @@ public extension ConversionOptions {
         read(.removesMetadata, &removesMetadata)
         read(.convertsToSRGB, &convertsToSRGB)
         read(.videoResolution, &videoResolution)
+        read(.removesVideoMetadata, &removesVideoMetadata)
         read(.aacBitrate, &aacBitrate)
         read(.pageSize, &pageSize)
         read(.firstRowIsHeader, &firstRowIsHeader)

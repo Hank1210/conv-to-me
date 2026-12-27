@@ -47,6 +47,14 @@ public enum ConversionError: Error, Equatable {
     case noTable
     /// Die gewählte Textkodierung kennt dieses Zeichen nicht.
     case notEncodable(character: String, encoding: String)
+    /// Mit Kopierschutz (DRM) versehen, etwa gekaufte Filme.
+    case copyProtected
+    case noAudio
+    case noVideo
+    /// Die Quelle hat Ton, aber in einem Format, das macOS nicht lesen kann.
+    case unsupportedAudio
+    /// AIFF fasst höchstens 4 GB.
+    case tooLong
     /// Das Backend hat keine Datei im Arbeitsordner abgelegt.
     case noOutput
     /// Alle Ausweichnamen sind vergeben.

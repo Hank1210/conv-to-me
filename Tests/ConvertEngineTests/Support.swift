@@ -4,11 +4,6 @@ import Foundation
 import UniformTypeIdentifiers
 import XCTest
 
-extension OutputFormat {
-    static let h264 = OutputFormat(id: "video.mp4.h264", category: .video, type: .mpeg4Movie, fileExtension: "mp4")
-    static let hevc = OutputFormat(id: "video.mp4.hevc", category: .video, type: .mpeg4Movie, fileExtension: "mp4")
-}
-
 /// Backend für Tests: verhält sich so, wie `action` es vorgibt.
 struct DummyConverter: Converter {
     typealias Action = @Sendable (ConversionJob, ProgressHandler) async throws -> URL
