@@ -25,6 +25,11 @@ struct SettingsView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section(loc("Bilder", "Images")) { ImageOptions(settings: settings) }
+            Section(loc("Tabellen und Text", "Tables and text")) {
+                TableOptions(settings: settings)
+                CSVOptions(settings: settings)
+                TextOptions(settings: settings)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)

@@ -103,9 +103,9 @@ final class ConversionModelTests: XCTestCase {
     func testUnsupportedFileKeepsTheOpenOne() async throws {
         let model = makeModel(), image = try makeImage()
         await model.open([image])
-        let text = folder.appendingPathComponent("notiz.txt")
-        try Data("Text".utf8).write(to: text)
-        await model.open([text])
+        let archive = folder.appendingPathComponent("archiv.zip")
+        try Data("Text".utf8).write(to: archive)
+        await model.open([archive])
         XCTAssertNotNil(model.message)
         XCTAssertEqual(model.file?.url, image)
     }
@@ -177,6 +177,27 @@ final class ConversionModelTests: XCTestCase {
 
         await model.open([try makeImage()])
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.url.path), "Temporäre Kopie bleibt liegen")
+    }
+
+    func testTableNextToOriginal() async throws {
+        let model = makeModel(), source = folder.appendingPathComponent("preise.csv")
+        try Data("Name;Preis\nTee;1,50\n".utf8).write(to: source)
+        await model.open([source])
+        XCTAssertEqual(model.formats.map(\.name), ["JSON", "MD", "UTF-8", "UTF-16", "Windows-1252", "ISO-8859-1"])
+        model.convert(to: .markdown)
+        await model.finish()
+        XCTAssertNil(model.message)
+        XCTAssertEqual(try names(in: folder), ["preise.csv", "preise.md"])
+    }
+
+    func testUnknownCharacterIsNamed() async throws {
+        let model = makeModel(), source = folder.appendingPathComponent("notiz.txt")
+        try Data("5 €".utf8).write(to: source)
+        await model.open([source])
+        model.convert(to: try XCTUnwrap(model.formats.first { $0.id == "text.latin1" }))
+        await model.finish()
+        XCTAssertTrue(model.message?.contains("€") == true, model.message ?? "keine Meldung")
+        XCTAssertEqual(try names(in: folder), ["notiz.txt"])
     }
 
     func testRelatedItemOnlyForSameNameWithOtherExtension() {

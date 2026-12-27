@@ -54,6 +54,20 @@
 			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Data or text</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.comma-separated-values-text</string>
+				<string>public.json</string>
+				<string>public.plain-text</string>
+			</array>
+		</dict>
+		<dict>
 			<!-- Alle Zielendungen: Damit darf die App „foto.jpg“ ohne Rückfrage neben „foto.heic“ anlegen. -->
 			<key>CFBundleTypeName</key>
 			<string>Converted copy</string>
@@ -62,7 +76,8 @@
 			<key>LSHandlerRank</key>
 			<string>None</string>
 			<key>CFBundleTypeExtensions</key>
-			<array><string>jpg</string><string>png</string><string>heic</string><string>tiff</string></array>
+			<array><string>jpg</string><string>png</string><string>heic</string><string>tiff</string>
+				<string>json</string><string>csv</string><string>md</string><string>txt</string></array>
 			<key>NSIsRelatedItemType</key>
 			<true/>
 		</dict>

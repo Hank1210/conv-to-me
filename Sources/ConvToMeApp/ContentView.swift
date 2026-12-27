@@ -14,7 +14,7 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .frame(minWidth: 460, minHeight: 320)
+        .frame(minWidth: 460, minHeight: 360)
         .overlay {
             if isDropTarget, model.file != nil {
                 Rectangle().strokeBorder(Color.accentColor, lineWidth: 4)
@@ -77,26 +77,25 @@ private struct FileView: View {
                     Text(verbatim: details).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            VStack(alignment: .leading, spacing: 10) {
-                Text(loc("Umwandeln in:", "Convert to:"))
-                HStack(spacing: 8) {
-                    ForEach(Array(model.formats.enumerated()), id: \.element) { index, format in
-                        FormatButton(format: format, number: index + 1, isPreferred: format == model.preferredFormat) {
-                            model.convert(to: format)
-                        }
-                    }
-                }
-                .disabled(model.isConverting)
-            }
+            // Bei der Textkodierung bleibt das Format gleich, deshalb eine eigene Zeile.
+            buttons(loc("Umwandeln in:", "Convert to:")) { $0.category != .text }
+            buttons(loc("Textkodierung ändern in:", "Change text encoding to:")) { $0.category == .text }
             if model.isConverting {
                 HStack {
                     ProgressView(value: model.progress)
                     Button(loc("Abbrechen", "Cancel")) { model.cancel() }.keyboardShortcut(.cancelAction)
                 }
             }
-            if model.formats.contains(where: { $0.category == .image }) {
+            if hasOptions {
                 DisclosureGroup(loc("Optionen", "Options")) {
-                    ImageOptions(settings: model.settings).padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if offers(.image) { ImageOptions(settings: model.settings) }
+                        // Bei JSON stehen die Spaltennamen schon in den Daten.
+                        if file.type == .commaSeparatedText { TableOptions(settings: model.settings) }
+                        if file.type == .json { CSVOptions(settings: model.settings) }
+                        if offers(.text) { TextOptions(settings: model.settings) }
+                    }
+                    .padding(.top, 8)
                 }
                 .disabled(model.isConverting)
             }
@@ -104,6 +103,27 @@ private struct FileView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func offers(_ category: FormatCategory) -> Bool { model.formats.contains { $0.category == category } }
+    private var hasOptions: Bool { offers(.image) || offers(.data) || offers(.text) }
+
+    @ViewBuilder
+    private func buttons(_ title: String, where belongs: (OutputFormat) -> Bool) -> some View {
+        let group = model.formats.enumerated().filter { belongs($0.element) }
+        if !group.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title)
+                HStack(spacing: 8) {
+                    ForEach(group, id: \.element) { index, format in
+                        FormatButton(format: format, number: index + 1, isPreferred: format == model.preferredFormat) {
+                            model.convert(to: format)
+                        }
+                    }
+                }
+                .disabled(model.isConverting)
+            }
+        }
     }
 
     private var details: String {
@@ -120,7 +140,7 @@ private struct FormatButton: View {
 
     var body: some View {
         let button = Button(action: action) {
-            Text(verbatim: format.fileExtension.uppercased()).frame(minWidth: 52)
+            Text(verbatim: format.name).frame(minWidth: 52)
         }
         .controlSize(.large)
         .help(number <= 5 ? "⌘\(number)" : "")
@@ -148,6 +168,38 @@ struct ImageOptions: View {
             Toggle(loc("Farben in sRGB umwandeln", "Convert colors to sRGB"), isOn: $settings.options.convertsToSRGB)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct TableOptions: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Toggle(loc("Erste Zeile enthält Spaltennamen", "First row contains column names"),
+               isOn: $settings.options.firstRowIsHeader)
+    }
+}
+
+struct CSVOptions: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Toggle(loc("CSV für Excel (Semikolon, Dezimalkomma)", "CSV for European Excel (semicolon, decimal comma)"),
+               isOn: $settings.options.csvForExcel)
+    }
+}
+
+struct TextOptions: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Picker(loc("Zeilenenden (Textkodierung):", "Line endings (text encoding):"),
+               selection: $settings.options.lineEnding) {
+            Text(loc("Unverändert", "Unchanged")).tag(ConversionOptions.LineEnding.keep)
+            Text(verbatim: "LF (Mac, Linux)").tag(ConversionOptions.LineEnding.lf)
+            Text(verbatim: "CRLF (Windows)").tag(ConversionOptions.LineEnding.crlf)
+        }
+        .fixedSize()
     }
 }
 

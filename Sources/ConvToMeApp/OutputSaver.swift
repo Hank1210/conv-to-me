@@ -71,6 +71,12 @@ enum ErrorText {
         switch error {
         case ConversionError.unreadableSource:
             loc("„\(file)“ ist beschädigt oder unvollständig.", "“\(file)” is damaged or incomplete.")
+        case ConversionError.noTable:
+            loc("„\(file)“ enthält keine Tabelle, die sich umwandeln lässt.",
+                "“\(file)” contains no table that can be converted.")
+        case ConversionError.notEncodable(let character, let encoding):
+            loc("Das Zeichen „\(character)“ gibt es in \(encoding) nicht. Wähle stattdessen UTF-8.",
+                "The character “\(character)” does not exist in \(encoding). Choose UTF-8 instead.")
         case SaveError.noAccess(let folder):
             loc("Conv to me darf nicht in „\(folder.lastPathComponent)“ speichern. In den Einstellungen (⌘,) kannst du einen festen Ordner wählen.",
                 "Conv to me may not save in “\(folder.lastPathComponent)”. You can choose a fixed folder in the settings (⌘,).")

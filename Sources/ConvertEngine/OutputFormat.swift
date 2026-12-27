@@ -13,12 +13,15 @@ public struct OutputFormat: Hashable, Identifiable, Sendable {
     public let type: UTType
     /// Ohne Punkt, z. B. `jpg`.
     public let fileExtension: String
+    /// Beschriftung, in allen Sprachen gleich. Ohne Angabe die Endung in Großbuchstaben.
+    public let name: String
 
-    public init(id: String, category: FormatCategory, type: UTType, fileExtension: String) {
+    public init(id: String, category: FormatCategory, type: UTType, fileExtension: String, name: String? = nil) {
         self.id = id
         self.category = category
         self.type = type
         self.fileExtension = fileExtension
+        self.name = name ?? fileExtension.uppercased()
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }

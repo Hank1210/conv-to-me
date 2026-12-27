@@ -41,6 +41,10 @@ public enum ConversionError: Error, Equatable {
     /// Die Quelle ist beschädigt oder nicht das, was ihr Typ verspricht.
     case unreadableSource
     case encodingFailed
+    /// Die Quelle ist lesbar, enthält aber keine Zeilen und Spalten.
+    case noTable
+    /// Die gewählte Textkodierung kennt dieses Zeichen nicht.
+    case notEncodable(character: String, encoding: String)
     /// Das Backend hat keine Datei im Arbeitsordner abgelegt.
     case noOutput
     /// Alle Ausweichnamen sind vergeben.

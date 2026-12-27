@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Prüft das Speichern in der echten App-Sandbox. Baut dafür eine eigene Test-App mit eigener Bundle-ID und arbeitet nur
-# mit erzeugten Bildern in build.noindex/sandbox-test. `swift test` läuft ohne Sandbox und kann das nicht prüfen.
+# mit erzeugten Dateien in build.noindex/sandbox-test. `swift test` läuft ohne Sandbox und kann das nicht prüfen.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ID="io.github.convtome.selftest"
@@ -37,7 +37,9 @@ for (path, type) in [(CommandLine.arguments[1], "public.heic"), (CommandLine.arg
 }
 S
 swift build.noindex/make-image.swift "$T/foto.heic" "$T/bild.png"
-BEFORE="$(shasum "$T/foto.heic" "$T/bild.png")"
+print -r -- $'Name;Preis\nTee;1,50' > "$T/preise.csv"
+print -r -- '[{"Name": "Tee"}]' > "$T/liste.json"
+BEFORE="$(shasum "$T"/*)"
 
 run() { : > "$OUT"; open -n -W --stdout "$OUT" -a "$APP" "$@"; cat "$OUT"; sleep 1; }
 FAILED=0
@@ -46,11 +48,14 @@ trimmed() { sed 's/ *$//' | paste -sd'|' -; }
 
 expect "HEIC ohne Freigabe und ohne Frage" "$(run "$T/foto.heic" | trimmed)" "jpg foto.jpg|png foto.png|tiff foto.tiff"
 expect "PNG ohne Freigabe und ohne Frage" "$(run "$T/bild.png" | trimmed)" "jpg bild.jpg|heic bild.heic|tiff bild.tiff"
+expect "JSON ohne Freigabe und ohne Frage" "$(run "$T/liste.json" | trimmed)" "csv liste.csv|md liste.md"
+expect "CSV ohne Frage, nur gleiche Endung fragt" "$(run "$T/preise.csv" | trimmed)" \
+    "json preise.json|md preise.md$(printf '|GEFRAGT|csv nicht gespeichert%.0s' {1..4})"
 expect "Namenskonflikt fragt nach dem Ordner" "$(run "$T/foto.heic" | trimmed)" \
     "GEFRAGT|jpg nicht gespeichert|GEFRAGT|png nicht gespeichert|GEFRAGT|tiff nicht gespeichert"
 expect "Ordner freigeben" "$(run "$T" | trimmed)" "ORDNER true"
 expect "Freigabe gilt nach Neustart" "$(run "$T/foto.heic" | trimmed)" "jpg foto-1.jpg|png foto-1.png|tiff foto-1.tiff"
-expect "Originale unverändert" "$(shasum "$T/foto.heic" "$T/bild.png")" "$BEFORE"
+expect "Originale unverändert" "$(shasum "$T/bild.png" "$T/foto.heic" "$T/liste.json" "$T/preise.csv")" "$BEFORE"
 
 "$LSREGISTER" -u "$APP" || true
 rm -rf "$APP"

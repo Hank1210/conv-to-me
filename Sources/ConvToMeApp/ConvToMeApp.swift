@@ -5,7 +5,7 @@ import SwiftUI
 enum AppIdentity {
     static let name = "Conv to me"
     /// Alle verfügbaren Backends; neue werden nur hier eingetragen.
-    static let registry = ConverterRegistry([ImageIOConverter()])
+    static let registry = ConverterRegistry([ImageIOConverter(), DataConverter()])
 }
 
 @main
@@ -16,7 +16,7 @@ struct ConvToMeApp: App {
         Window(AppIdentity.name, id: "main") {
             ContentView(model: delegate.model)
         }
-        .defaultSize(width: 520, height: 360)
+        .defaultSize(width: 520, height: 400)
         .commands {
             CommandGroup(replacing: .newItem) { FileCommands(model: delegate.model) }
             CommandGroup(replacing: .pasteboard) {
