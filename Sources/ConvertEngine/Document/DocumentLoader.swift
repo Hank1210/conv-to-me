@@ -103,6 +103,15 @@ enum DocumentLoader {
             guard let link = (value as? URL)?.absoluteString ?? value as? String, link.hasPrefix(base) else { return }
             text.addAttribute(.link, value: String(link.dropFirst(base.count)), range: range)
         }
+        // WebKit misst Text etwas schmaler als der Textsatz; ohne Zugabe bräche ein Wort in seiner Zelle um.
+        var widened = Set<ObjectIdentifier>()
+        text.enumerateAttribute(.paragraphStyle, in: all) { value, _, _ in
+            for case let block as NSTextTableBlock in (value as? NSParagraphStyle)?.textBlocks ?? []
+            where block.contentWidthValueType == .absoluteValueType && block.contentWidth > 0
+                && widened.insert(ObjectIdentifier(block)).inserted {
+                block.setContentWidth(block.contentWidth + 1, type: .absoluteValueType)
+            }
+        }
         text.enumerateAttribute(.attachment, in: all, options: .reverse) { value, range, _ in
             if let attachment = value as? NSTextAttachment, EmbeddedImage(attachment) == nil { text.deleteCharacters(in: range) }
         }

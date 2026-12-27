@@ -219,6 +219,45 @@ final class DocumentConverterTests: FolderTestCase {
         XCTAssertEqual((words + ["Davor", "daneben", "unten", "rechts", "Danach"]).filter { !found.contains($0) }, [])
     }
 
+    /// Kurze Tabellenzeilen am Seitenrand ließen die Umwandlung langer Dokumente scheitern.
+    func testManySmallTablesAcrossPages() async throws {
+        var words: [String] = []
+        func word() -> String { words.append("w\(words.count)x"); return words[words.count - 1] }
+        var html = "<html><body>"
+        for _ in 0..<300 {
+            html += "<h2>\(word())</h2><p>\(word())</p><ul><li>\(word())<li>\(word())</ul>"
+            html += "<table><tr><th>\(word())<th>\(word())<tr><td>\(word())<td>\(word())</table>"
+        }
+        let url = try await result(try makeFile("a.html", html + "</body></html>"), .pdf).get()
+        let pdf = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertGreaterThan(pdf.pageCount, 30)
+        let found = try pdfText(url).split { $0.isWhitespace || $0 == "•" }.map(String.init)
+        XCTAssertEqual(found.sorted(), words.sorted())
+        for index in 0..<pdf.pageCount {
+            let page = try XCTUnwrap(pdf.page(at: index)), length = page.string?.utf16.count ?? 0
+            XCTAssertGreaterThan(length, 0, "Seite \(index + 1) ist leer")
+            let bounds = try XCTUnwrap(page.selection(for: NSRange(location: 0, length: length))).bounds(for: page)
+            XCTAssertGreaterThan(bounds.minY, 50, "Seite \(index + 1) reicht in den Rand")
+        }
+    }
+
+    /// Den Rest einer Zelle, der unter den Rand reicht, macht der Textsatz ohne Hinweis unsichtbar.
+    func testLargeTextInTableAtPageEndLosesNoText() async throws {
+        for lines in [4, 9, 14, 19, 24] {
+            var words: [String] = []
+            func word() -> String { words.append("w\(words.count)x"); return words[words.count - 1] }
+            var html = "<html><body>" + (0..<lines).map { _ in "<p>\(word())</p>" }.joined()
+            for size in [72, 48, 400] {
+                html += "<table><tr><td>\(word())<td style=\"font-size:\(size)pt\">"
+                html += (0..<5).map { _ in size == 400 ? "a" : word() }.joined(separator: "<br>") + "<br><span style=\"font-size:12pt\">"
+                html += (0..<6).map { _ in word() }.joined(separator: "<br>") + "</span></table>"
+            }
+            let text = try pdfText(try await result(try makeFile("a\(lines).html", html + "</body></html>"), .pdf).get())
+            let found = Set(text.split(whereSeparator: \.isWhitespace).map(String.init))
+            XCTAssertEqual(words.filter { !found.contains($0) }, [], "\(lines) Zeilen davor")
+        }
+    }
+
     func testHTMLLoadsNothingAndKeepsRelativeLinks() async throws {
         let source = try write("a.html", Data("""
         <p>Grüße <a href="seite/zwei.html#x">weiter</a><img src="http://127.0.0.1:9/a.png" alt="Logo > 1"><img src="b.png"></p>

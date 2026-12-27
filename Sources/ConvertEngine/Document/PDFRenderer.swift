@@ -4,7 +4,11 @@ import AppKit
 struct PDFRenderer {
     private struct Page {
         let container: NSTextContainer
+        /// Gemerkt, weil `glyphRange(for:)` bei jedem Aufruf alle Seiten davor durchgeht.
+        let glyphs: NSRange
         let top: CGFloat
+        /// Volle Höhe; der Container kann kürzer sein.
+        let height: CGFloat
         let header: NSAttributedString?, footer: NSAttributedString?
     }
 
@@ -36,7 +40,7 @@ struct PDFRenderer {
             context.beginPDFPage(nil)
             let origin = CGPoint(x: margins.left, y: page.top)
             draw(in: context, pageHeight: size.height) {
-                let glyphs = layout.glyphRange(for: page.container)
+                let glyphs = page.glyphs
                 layout.drawBackground(forGlyphRange: glyphs, at: origin)
                 layout.drawGlyphs(forGlyphRange: glyphs, at: origin)
                 if let header = page.header {
@@ -50,7 +54,7 @@ struct PDFRenderer {
                               options: [.usesLineFragmentOrigin, .usesFontLeading])
                 }
             }
-            addLinks(layout, storage, page.container, origin, size.height, context)
+            addLinks(layout, storage, page, origin, size.height, context)
             context.endPDFPage()
             progress(0.5 + 0.5 * Double(index + 1) / Double(pages.count))
         }
@@ -75,8 +79,21 @@ struct PDFRenderer {
             let container = NSTextContainer(size: CGSize(width: width, height: max(size.height - top - bottom, 100)))
             container.lineFragmentPadding = 0
             layout.addTextContainer(container)
-            pages.append(Page(container: container, top: top, header: header, footer: footer))
-            let end = NSMaxRange(layout.glyphRange(for: container))
+            var glyphs = layout.glyphRange(for: container)
+            // Apples Textsatz setzt kurze Tabellenzeilen manchmal über den unteren Rand. Endet die Seite davor,
+            // rückt die ganze Zeile auf die nächste.
+            let full = container.size
+            while let top = overhangingRowTop(layout, storage, glyphs, height: full.height, limit: container.size.height) {
+                container.size.height = top
+                glyphs = layout.glyphRange(for: container)
+                if glyphs.length == 0 {
+                    container.size = full
+                    glyphs = layout.glyphRange(for: container)
+                    break
+                }
+            }
+            let end = NSMaxRange(glyphs)
+            pages.append(Page(container: container, glyphs: glyphs, top: top, height: full.height, header: header, footer: footer))
             // Passt etwas auf keine Seite, ginge es sonst endlos weiter.
             guard end > position || pages.count == 1 else { throw ConversionError.encodingFailed }
             position = end
@@ -85,16 +102,44 @@ struct PDFRenderer {
         return (storage, layout, pages)
     }
 
+    /// Oberkante der letzten Tabellenzeile, wenn sie unter den Rand reicht und eine eigene Seite helfen kann.
+    private static func overhangingRowTop(_ layout: NSLayoutManager, _ storage: NSTextStorage, _ glyphs: NSRange,
+                                          height: CGFloat, limit: CGFloat) -> CGFloat? {
+        guard glyphs.length > 0 else { return nil }
+        let characters = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        guard let last = TallRows.block(storage, at: NSMaxRange(characters) - 1) else { return nil }
+        var top: CGFloat?, position = NSMaxRange(characters) - 1
+        while position >= characters.location, let block = TallRows.block(storage, at: position), block.table === last.table,
+              block.startingRow == last.startingRow {
+            let paragraph = (storage.string as NSString).paragraphRange(for: NSRange(location: position, length: 0))
+            let rect = layout.boundsRect(for: block, at: layout.glyphIndexForCharacter(at: position), effectiveRange: nil)
+            let isCut = isCutOff(layout, storage, at: position) || (rect.maxY > limit + 1 && rect.height <= height)
+            if isCut, rect.minY > 1 { top = min(top ?? rect.minY, rect.minY) }
+            position = paragraph.location - 1
+        }
+        return top.flatMap { $0 < limit ? $0 : nil }
+    }
+
+    /// Den Rest einer Zelle, der nicht auf die Seite passt, packt der Textsatz unsichtbar in ihre letzte Zeile.
+    private static func isCutOff(_ layout: NSLayoutManager, _ storage: NSTextStorage, at character: Int) -> Bool {
+        var line = NSRange()
+        layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: character), effectiveRange: &line)
+        guard line.length > 0, (line.location..<NSMaxRange(line)).allSatisfy(layout.notShownAttribute(forGlyphAt:)) else { return false }
+        let text = (storage.string as NSString).substring(with: layout.characterRange(forGlyphRange: line, actualGlyphRange: nil))
+        // Leere Zeilen und reine Steuerzeichen sind immer unsichtbar.
+        return text.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) && !CharacterSet.controlCharacters.contains($0) }
+    }
+
     /// Tabellenzeilen, deren Text unter den Seitenrand reicht, mit der Breite ihrer Zellen.
     private static func clippedRows(_ layout: NSLayoutManager, _ storage: NSTextStorage, _ pages: [Page]) -> [TallRows.Row]? {
         var rows: [TallRows.Row] = []
         for page in pages {
-            let characters = layout.characterRange(forGlyphRange: layout.glyphRange(for: page.container), actualGlyphRange: nil)
+            let characters = layout.characterRange(forGlyphRange: page.glyphs, actualGlyphRange: nil)
             storage.enumerateAttribute(.paragraphStyle, in: characters) { _, range, _ in
                 // Der Rahmen kennt die volle Höhe, auch wenn der Text darin schon abgeschnitten ist.
                 guard let block = TallRows.block(storage, at: range.location),
                       layout.boundsRect(for: block, at: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil).maxY
-                        > page.container.size.height + 1,
+                        > page.height + 1 || isCutOff(layout, storage, at: NSMaxRange(range) - 1),
                       !rows.contains(where: { $0.table === block.table && $0.index == block.startingRow }) else { return }
                 rows.append(TallRows.Row(table: block.table, index: block.startingRow))
             }
@@ -148,21 +193,26 @@ struct PDFRenderer {
     /// Vorlagen enthalten Zierzeichen in Übergröße, die auf keine Seite passen.
     private static func fitFonts(in text: NSMutableAttributedString, to size: CGFloat) {
         text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            guard let font = value as? NSFont, font.pointSize > size else { return }
-            text.addAttribute(.font, value: NSFont(descriptor: font.fontDescriptor, size: size) ?? font, range: range)
+            guard let font = value as? NSFont, font.pointSize > min(size, 144) else { return }
+            text.enumerateAttribute(.paragraphStyle, in: range) { _, part, _ in
+                // In schmalen Zellen füllte sonst jeder Buchstabe eine eigene Seite.
+                let limit = TallRows.block(text, at: part.location) == nil ? size : min(size, 144)
+                guard font.pointSize > limit else { return }
+                text.addAttribute(.font, value: NSFont(descriptor: font.fontDescriptor, size: limit) ?? font, range: part)
+            }
         }
     }
 
-    private static func addLinks(_ layout: NSLayoutManager, _ storage: NSTextStorage, _ container: NSTextContainer,
+    private static func addLinks(_ layout: NSLayoutManager, _ storage: NSTextStorage, _ page: Page,
                                  _ origin: CGPoint, _ pageHeight: CGFloat, _ context: CGContext) {
-        let characters = layout.characterRange(forGlyphRange: layout.glyphRange(for: container), actualGlyphRange: nil)
+        let characters = layout.characterRange(forGlyphRange: page.glyphs, actualGlyphRange: nil)
         storage.enumerateAttribute(.link, in: characters) { value, range, _ in
             // Verweise ohne Adresse, etwa auf Nachbardateien, führen aus einem PDF ins Leere.
             guard let link = (value as? URL)?.absoluteString ?? value as? String, let url = URL(string: link),
                   ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") else { return }
             let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                                           in: container) { rect, _ in
+                                           in: page.container) { rect, _ in
                 context.setURL(url as CFURL, for: CGRect(x: rect.minX + origin.x, y: pageHeight - rect.maxY - origin.y,
                                                          width: rect.width, height: rect.height))
             }
