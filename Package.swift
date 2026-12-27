@@ -1,0 +1,20 @@
+// swift-tools-version:5.10
+import PackageDescription
+
+let strict: [SwiftSetting] = [.enableExperimentalFeature("StrictConcurrency")]
+
+let package = Package(
+    name: "ConvToMe",
+    platforms: [.macOS(.v14)],
+    products: [
+        .library(name: "ConvertEngine", targets: ["ConvertEngine"]),
+        .executable(name: "ConvToMeApp", targets: ["ConvToMeApp"]),
+    ],
+    targets: [
+        // Die gesamte Konvertierlogik, testbar und ohne Oberfläche.
+        .target(name: "ConvertEngine", swiftSettings: strict),
+        // SwiftUI-App, bleibt dünn.
+        .executableTarget(name: "ConvToMeApp", dependencies: ["ConvertEngine"], swiftSettings: strict),
+        .testTarget(name: "ConvertEngineTests", dependencies: ["ConvertEngine"], swiftSettings: strict),
+    ]
+)
