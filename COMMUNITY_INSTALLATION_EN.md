@@ -11,11 +11,11 @@ Requirements: a Mac with Apple silicon and macOS 14 or later. Intel Macs are not
 
 1. From the same [GitHub release](https://github.com/Hank1210/conv-to-me/releases), download the zip file
    `Conv-to-me-<version>-Community-macOS.zip` and the `.sha256` file with the same name.
-2. Open Terminal, go to the download folder and check the archive, for example for 1.0.0:
+2. Open Terminal, go to the download folder and check the archive, for example for 1.1.0:
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 -c Conv-to-me-1.0.0-Community-macOS.zip.sha256
+   shasum -a 256 -c Conv-to-me-1.1.0-Community-macOS.zip.sha256
    ```
 
 3. Terminal must report `OK`. Do not install the app if the check fails.
@@ -67,7 +67,8 @@ There is no automatic updater. New versions are published on GitHub Releases.
 2. Check and unpack the new version as described above.
 3. Drag "Conv to me" into Applications and replace the old app.
 4. macOS may ask you to allow the app again as described under "If macOS does not open the app", because every community build has a new
-   signature. For the same reason, the app may ask for access to your folders again.
+   signature. For the same reason, the app may ask for access to your folders again, and the list of recent
+   files may be empty.
 
 ## Uninstall
 

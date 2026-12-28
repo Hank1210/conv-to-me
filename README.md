@@ -4,7 +4,7 @@
   <img src="https://github.com/Hank1210/conv-to-me/releases/download/v1.0.0/Conv-to-me-icon.png" width="160" alt="Conv to me app icon">
 </p>
 
-<p align="center"><strong>File in. Pick a format. Done.</strong></p>
+<p align="center"><strong>Drop. Convert. Done.</strong></p>
 
 A native macOS app that does one thing: it converts files from one format to another. Images, videos, audio, documents,
 tables and Markdown.
@@ -57,9 +57,15 @@ If the entries are missing, turn them on in System Settings → Keyboard → Key
 
 - **Nothing is overwritten.** If a name is taken, the copy gets a number, for example `photo-1.jpg`.
 
+### New design (preview)
+
+Version 1.1.0 contains a preview of a new window design: recent files on the left, a preview of your file in the middle,
+the options on the right. It is turned off by default. To try it, turn on "New design (preview)" in the settings (⌘,).
+
 ### Languages
 
-German and English user interface. The app follows the language of your Mac.
+German and English user interface. The app follows the language of your Mac; you can choose the other language in the
+settings (⌘,).
 
 ## Good to know
 
@@ -118,7 +124,9 @@ There is no automatic updater. New versions are published on GitHub Releases; ch
   access to the folder.
 
 - **What is stored.** The app keeps your settings and the folders you allowed. It writes no log. Temporary files are
-  deleted after each conversion. Notifications of finished Finder conversions contain the names and paths of the copies.
+  deleted after each conversion. Notifications of finished Finder conversions contain the names and paths of the
+  copies. If you use the new design, macOS keeps the list of recently opened files for the app; "Clear List" in the
+  sidebar empties it.
 
 ## Building from source
 
