@@ -6,6 +6,8 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-28
+
 ### Added
 
 - Convert images (HEIC, PNG, JPG, TIFF, WebP, GIF, BMP) to JPG, PNG, HEIC or TIFF. Metadata such as the location is
