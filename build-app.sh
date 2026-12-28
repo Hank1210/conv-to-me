@@ -13,6 +13,8 @@ BIN="$(swift build -c release --arch arm64 --show-bin-path)"
 APP="build/Conv to me.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
+# Platz für Programme optionaler Backends (ffmpeg, MarkItDown); bleibt in Version 1 leer.
+mkdir -p "$APP/Contents/Helpers"
 # Leere Sprachordner: macOS zeigt Menüs und Dialoge dann in der Sprache des Systems.
 mkdir -p "$APP/Contents/Resources/de.lproj" "$APP/Contents/Resources/en.lproj"
 cp "$BIN/ConvToMeApp" "$APP/Contents/MacOS/ConvToMeApp"

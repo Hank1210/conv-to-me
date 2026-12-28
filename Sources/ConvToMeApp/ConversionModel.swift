@@ -77,6 +77,12 @@ final class ConversionModel {
     /// Fertige, fehlgeschlagene und übersprungene Dateien.
     var finishedCount: Int { items.count { $0.status != .waiting && $0.status != .working } }
 
+    /// Zielformate, die erst mit Version 2 kommen, für einen Hinweis.
+    var plannedFormats: [OutputFormat] {
+        guard let type = items.first?.file.type, items.allSatisfy({ $0.file.type == type }) else { return [] }
+        return PlannedFormats.outputs(for: type, missingIn: registry)
+    }
+
     /// Das zuletzt für diesen Typ gewählte Format, zum Hervorheben.
     var preferredFormat: OutputFormat? {
         guard let id = items.lazy.compactMap({ self.settings.lastFormat(for: $0.file.type) }).first else { return nil }
@@ -152,6 +158,12 @@ final class ConversionModel {
         }.value
         guard current == generation, !isConverting else { return }
         guard !found.isEmpty else {
+            if urls.count == 1, format == nil, let type = await Task.detached(operation: { InputType.detect(urls[0]) }).value,
+               !PlannedFormats.outputs(for: type, missingIn: registry).isEmpty {
+                message = loc("„\(urls[0].lastPathComponent)“ kann Conv to me noch nicht umwandeln. Das ist für Version 2 geplant.",
+                              "Conv to me cannot convert “\(urls[0].lastPathComponent)” yet. This is planned for version 2.")
+                return
+            }
             message = urls.count == 1
                 ? loc("„\(urls[0].lastPathComponent)“ wird noch nicht unterstützt oder ist beschädigt.",
                       "“\(urls[0].lastPathComponent)” is not supported yet or is damaged.")

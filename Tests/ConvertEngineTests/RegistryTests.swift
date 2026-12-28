@@ -38,6 +38,32 @@ final class RegistryTests: XCTestCase {
         XCTAssertEqual(registry.outputs(forAll: [.png, .plainText]), [])
     }
 
+    /// Ohne Programm im Ordner `Helpers` gibt es das Backend nicht.
+    func testHelperConvertersNeedTheirProgram() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Helpers-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertNil(FFmpegConverter(in: folder))
+        XCTAssertNil(MarkItDownConverter(in: folder))
+        for name in [FFmpegConverter.helperName, MarkItDownConverter.helperName] {
+            let url = folder.appendingPathComponent(name)
+            try Data().write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        let ffmpeg = try XCTUnwrap(FFmpegConverter(in: folder)), markItDown = try XCTUnwrap(MarkItDownConverter(in: folder))
+        let system = ConverterRegistry([AVFoundationConverter()])
+        var full = system
+        full.register(ffmpeg)
+        full.register(markItDown)
+        XCTAssertEqual(full.converter(for: .quickTimeMovie, to: .h264)?.kind, .system)
+        XCTAssertEqual(full.converter(for: .quickTimeMovie, to: .gif)?.kind, .optional)
+        XCTAssertEqual(full.outputs(for: .pdf), [.markdown])
+        XCTAssertEqual(PlannedFormats.outputs(for: .quickTimeMovie, missingIn: system), [.mp3, .gif, .webm, .mkv])
+        XCTAssertEqual(PlannedFormats.outputs(for: .mp3, missingIn: system), [])
+        XCTAssertEqual(PlannedFormats.outputs(for: .png, missingIn: system), [])
+        XCTAssertEqual(PlannedFormats.outputs(for: .quickTimeMovie, missingIn: full), [], "Der Hinweis verschwindet")
+    }
+
     func testSystemWinsOverOptionalRegardlessOfOrder() {
         let system = DummyConverter(kind: .system), optional = DummyConverter(kind: .optional)
         for list in [[system, optional], [optional, system]] {

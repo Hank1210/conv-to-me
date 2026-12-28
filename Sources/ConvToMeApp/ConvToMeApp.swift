@@ -5,8 +5,21 @@ import SwiftUI
 enum AppIdentity {
     static let name = "Conv to me"
     /// Alle verfügbaren Backends; neue werden nur hier eingetragen.
-    static let registry = ConverterRegistry([ImageIOConverter(), DocumentConverter(), MarkdownConverter(), DataConverter(),
-                                             AVFoundationConverter()])
+    static let registry: ConverterRegistry = {
+        var registry = ConverterRegistry([ImageIOConverter(), DocumentConverter(), MarkdownConverter(), DataConverter(),
+                                          AVFoundationConverter()])
+        // Für Version 2, einzuschalten mit `swift build -Xswiftc -DWITH_FFMPEG`.
+        #if WITH_FFMPEG
+        if let ffmpeg = FFmpegConverter(in: helpers) { registry.register(ffmpeg) }
+        #endif
+        #if WITH_MARKITDOWN
+        if let markItDown = MarkItDownConverter(in: helpers) { registry.register(markItDown) }
+        #endif
+        return registry
+    }()
+    /// Platz für Programme optionaler Backends.
+    static let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–" }
 }
 
 @main
@@ -20,6 +33,9 @@ struct ConvToMeApp: App {
         }
         .defaultSize(width: 520, height: 400)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button(loc("Über \(AppIdentity.name)", "About \(AppIdentity.name)")) { delegate.showAbout() }
+            }
             CommandGroup(replacing: .newItem) { FileCommands(model: delegate.model) }
             CommandGroup(replacing: .pasteboard) {
                 Button(loc("Einfügen", "Paste")) { Task { await delegate.model.paste() } }.keyboardShortcut("v")
@@ -76,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var showsWindow = true
     private var isLaunched = false
     private weak var mainWindow: NSWindow?
+    private var aboutWindow: NSWindow?
     private var wasAskedToOpen = false
     #if !SELFTEST
     private lazy var notifier = Notifier(answered: { [unowned self] in quitIfHidden() })
@@ -157,6 +174,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func attach(_ window: NSWindow) {
         mainWindow = window
         if !isLaunched || !showsWindow { window.alphaValue = 0 }
+    }
+
+    /// Kein eigenes SwiftUI-Fenster: macOS stellte es sonst beim nächsten Start wieder her, auch bei einem Dienst.
+    func showAbout() {
+        let window = aboutWindow ?? {
+            let notices = Notices.attributed(Notices.bundled ?? "")
+            let window = NSWindow(contentViewController: NSHostingController(
+                rootView: AboutView(version: AppIdentity.version, notices: notices)))
+            window.title = loc("Über \(AppIdentity.name)", "About \(AppIdentity.name)")
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.center()
+            return window
+        }()
+        aboutWindow = window
+        window.makeKeyAndOrderFront(nil)
     }
 
     private func quitIfHidden() {

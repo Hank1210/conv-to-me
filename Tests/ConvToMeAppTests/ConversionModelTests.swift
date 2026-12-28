@@ -234,6 +234,27 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), ["notiz.txt"])
     }
 
+    func testPlannedFilesSaySo() async throws {
+        let model = makeModel()
+        for name in ["film.mkv", "folien.pptx", "archiv.zip"] {
+            let url = folder.appendingPathComponent(name)
+            try Data("x".utf8).write(to: url)
+            await model.open([url])
+            XCTAssertEqual(model.message?.contains("2"), name != "archiv.zip", name)
+            XCTAssertNil(model.file)
+        }
+    }
+
+    func testNoticesKeepEveryLicense() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("THIRD_PARTY_NOTICES.md"), encoding: .utf8)
+        let text = String(Notices.attributed(source).characters)
+        XCTAssertFalse(text.contains("```"))
+        XCTAssertTrue(text.contains("swift-cmark (https://github.com/swiftlang/swift-cmark) (cmark-gfm) · 0.9.0"))
+        XCTAssertTrue(text.contains("Copyright (c) 2014, John MacFarlane"))
+        XCTAssertTrue(text.contains("END OF TERMS AND CONDITIONS"))
+    }
+
     // MARK: Batch
 
     func testBatchConvertsAllAndSkipsWhatIsAlreadyThere() async throws {

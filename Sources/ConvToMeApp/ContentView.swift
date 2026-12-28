@@ -80,7 +80,14 @@ private struct FileView: View {
             }
             if model.isBatch { BatchList(items: model.items) }
             // Bei der Textkodierung bleibt das Format gleich, deshalb eine eigene Zeile.
-            buttons(loc("Umwandeln in:", "Convert to:")) { $0.category != .text }
+            VStack(alignment: .leading, spacing: 8) {
+                buttons(loc("Umwandeln in:", "Convert to:")) { $0.category != .text }
+                if !model.plannedFormats.isEmpty {
+                    let names = model.plannedFormats.map(\.name).joined(separator: ", ")
+                    Text(loc("Geplant für Version 2: \(names)", "Planned for version 2: \(names)"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             buttons(loc("Textkodierung ändern in:", "Change text encoding to:")) { $0.category == .text }
             if model.isConverting {
                 HStack {
