@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Bindable var settings: AppSettings
     @Bindable var shell: ToMeShellState
     @State var tab = Tab.general
+    /// Höhe des Inhalts je Reiter.
+    @State private var heights: [Tab: CGFloat] = [:]
 
     enum Tab: CaseIterable { case general, saving, formats }
 
@@ -24,15 +26,18 @@ struct SettingsView: View {
 
     private var tabs: some View {
         TabView(selection: $tab) {
-            page { general; finder }.tag(Tab.general).tabItem { Label(loc("Allgemein", "General"), systemImage: "gearshape") }
-            page { saving }.tag(Tab.saving).tabItem { Label(loc("Speichern", "Saving"), systemImage: "square.and.arrow.down") }
-            page { formats }.tag(Tab.formats).tabItem { Label(loc("Formate", "Formats"), systemImage: "doc.on.doc") }
+            page(.general) { general; finder }.tabItem { Label(loc("Allgemein", "General"), systemImage: "gearshape") }
+            page(.saving) { saving }.tabItem { Label(loc("Speichern", "Saving"), systemImage: "square.and.arrow.down") }
+            page(.formats) { formats }.tabItem { Label(loc("Formate", "Formats"), systemImage: "doc.on.doc") }
         }
+        // Ohne feste Höhe behält das Fenster beim Wechsel oft die des vorigen Reiters und schneidet den Inhalt ab.
+        .frame(height: heights[tab])
     }
 
-    /// So hoch wie der Inhalt; das Fenster passt sich beim Wechsel des Reiters an.
-    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+    private func page(_ tab: Tab, @ViewBuilder _ content: () -> some View) -> some View {
         Form(content: content).formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[tab] = $0 }
+            .tag(tab)
     }
 
     // Im Reiter steht der Name von „Allgemein“ und „Speichern“ schon oben, dort entfällt die Überschrift.

@@ -280,6 +280,25 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    /// Dunkel und sehr groß. Der Inspektor einzeln: Im ganzen Fenster zeichnet macOS ihn ohne Bildschirm nicht richtig dunkel.
+    func testRendersDarkAndLarge() async throws {
+        let model = try await makeModel(.de, files: 12)
+        try Data("kaputt".utf8).write(to: model.items[2].file.url)
+        model.convert(to: .jpeg)
+        await model.finish()
+        try save(await render(MainView(model: model, shell: makeShell()), .darkAqua, DesignView.defaultSize), "dark-done")
+        try save(await render(MainView(model: model, shell: makeShell()), .aqua, CGSize(width: 2560, height: 1400)), "large-list")
+        let text = folder.appendingPathComponent("Notiz.txt")
+        try Data("Grüße vom Meer".utf8).write(to: text)
+        await model.open([text])
+        try save(await render(MainView(model: model, shell: makeShell()), .darkAqua, DesignView.defaultSize), "dark-text")
+        try save(await render(MainView(model: model, shell: makeShell()), .aqua, CGSize(width: 2560, height: 1400)), "large-text")
+        try save(await render(DesignInspector(model: model, settings: model.settings), .darkAqua, CGSize(width: 280, height: 620)),
+                 "dark-inspector")
+        let settings = SettingsView(model: model, settings: model.settings, shell: makeShell(), tab: .formats)
+        try save(await render(settings, .darkAqua, CGSize(width: 480, height: 720)), "dark-settings")
+    }
+
     /// Eine einzelne Datei kommt oben in „Zuletzt verwendet“; mehrere und Eingefügtes nicht.
     func testRecentsFollowTheOpenedFile() async throws {
         let model = try await makeModel(.de, files: 3)
