@@ -48,8 +48,8 @@ Geben Sie die App nur frei, wenn Sie sie von der GitHub-Seite des Projekts gelad
 
 ## Erster Start
 
-Die App braucht keine Einrichtung und kein Konto. Ziehen Sie eine Datei ins Fenster und klicken Sie auf
-das gewünschte Format.
+Die App braucht keine Einrichtung und kein Konto. Ziehen Sie eine Datei ins Fenster, wählen Sie das
+Format und klicken Sie auf „Umwandeln“.
 
 Die Kopie entsteht neben dem Original. Ist der Name dort schon vergeben, fragt die App einmal nach dem Ordner, weil
 macOS weitere Namen nur mit Ihrer Freigabe zulässt. Wählen Sie den vorgeschlagenen Ordner und klicken Sie auf

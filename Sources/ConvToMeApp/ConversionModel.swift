@@ -91,8 +91,14 @@ final class ConversionModel {
 
     /// Für die geöffneten Dateien angeklicktes Format. Bleibt auch nach einem Fehler oder Abbruch gewählt.
     private var chosenFormat: OutputFormat?
-    /// Das gewählte Format, vor dem ersten Klick das zuletzt für diesen Typ benutzte.
-    var selectedFormat: OutputFormat? { chosenFormat ?? preferredFormat }
+    /// Das gewählte Format, vor dem ersten Klick das zuletzt für diesen Typ benutzte, sonst das erste angebotene.
+    var selectedFormat: OutputFormat? { chosenFormat ?? preferredFormat ?? formats.first }
+
+    /// Wählt nur aus; umgewandelt wird erst mit `convert(to:)`.
+    func select(_ format: OutputFormat) {
+        guard !isConverting, formats.contains(format) else { return }
+        chosenFormat = format
+    }
 
     // MARK: Laden
 

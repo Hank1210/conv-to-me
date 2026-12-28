@@ -147,7 +147,7 @@ final class DesignTests: XCTestCase {
             for (file, showsInspector) in [(movie, false), (movie, true), (text, true)] {
                 let model = try await makeModel(language, files: 0)
                 await model.open([file])
-                if file == movie { XCTAssertEqual(model.mainFormat, .h264) }
+                if file == movie { XCTAssertEqual(model.selectedFormat, .h264) }
                 let shell = makeShell()
                 shell.showsInspector = showsInspector
                 let name = "\(language.rawValue)-toolbar-\(file.pathExtension)-\(showsInspector ? "inspector" : "plain")"
@@ -155,7 +155,7 @@ final class DesignTests: XCTestCase {
                     let toolbar = try XCTUnwrap(window.toolbar)
                     XCTAssertTrue(toolbar.allowsUserCustomization)
                     let ids = toolbar.items.map(\.itemIdentifier.rawValue)
-                    for id in ["startOver", "open", "showInFinder", "inspector", "main"] { XCTAssertTrue(ids.contains(id), "\(id) fehlt in \(ids)") }
+                    for id in ["startOver", "open", "showInFinder", "inspector"] { XCTAssertTrue(ids.contains(id), "\(id) fehlt in \(ids)") }
                     let hidden = toolbar.items.filter { $0.view != nil && toolbar.visibleItems?.contains($0) != true }
                     XCTAssertEqual(hidden.map(\.label), [], name)
                     XCTAssertEqual(window.title, file.lastPathComponent)
@@ -212,8 +212,10 @@ final class DesignTests: XCTestCase {
             let model = try await makeModel(language, files: 0)
             await model.open([file])
             XCTAssertEqual(model.formats.count, 9)
-            let bar = NSHostingView(rootView: FormatBar(model: model)).fittingSize
-            XCTAssertLessThanOrEqual(bar.width, DesignView.minimumCanvasWidth - 16, "\(language)")
+            let space = CGSize(width: DesignView.minimumCanvasWidth, height: 300)
+            let bar = NSHostingController(rootView: FormatBar(model: model)).sizeThatFits(in: space)
+            XCTAssertLessThanOrEqual(bar.width, space.width, "\(language)")
+            XCTAssertLessThanOrEqual(bar.height, 160, "\(language)")
             let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
             try save(picture, "\(language.rawValue)-text")
         }
@@ -366,7 +368,7 @@ final class DesignTests: XCTestCase {
     /// ↩ wandelt in das erste Format um und danach in das zuletzt benutzte.
     func testReturnConvertsToTheLastFormat() async throws {
         let model = try await makeModel(.de, files: 1)
-        XCTAssertEqual(model.mainFormat, .jpeg)
+        XCTAssertEqual(model.selectedFormat, .jpeg)
         _ = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.defaultSize) { window in
             let number = window.windowNumber
             let event = try XCTUnwrap(NSEvent.keyEvent(
@@ -380,7 +382,7 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(model.saved.map(\.lastPathComponent), ["Urlaub am Meer 1.jpg"])
         model.convert(to: .tiff)
         await model.finish()
-        XCTAssertEqual(model.mainFormat, .tiff)
+        XCTAssertEqual(model.selectedFormat, .tiff)
     }
 
     /// Das gewählte Format ist ab dem Klick weiß und bleibt es während der Umwandlung, danach und nach einem Fehler.
@@ -389,16 +391,28 @@ final class DesignTests: XCTestCase {
         try Data(#"[{"Ort": "Meer"}]"#.utf8).write(to: table)
         let model = try await makeModel(.de, files: 0)
         await model.open([table])
-        XCTAssertNil(model.selectedFormat)
+        XCTAssertEqual(model.formats, [.csv, .markdown])
+        XCTAssertEqual(model.selectedFormat, .csv)
+        // Auswählen allein wandelt nichts um.
+        model.select(.markdown)
+        XCTAssertEqual(model.selectedFormat, .markdown)
+        XCTAssertFalse(model.isConverting)
+        XCTAssertTrue(model.saved.isEmpty)
+        model.select(.jpeg)
+        XCTAssertEqual(model.selectedFormat, .markdown, "nicht angeboten")
         let size = CGSize(width: 480, height: 140)
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             try save(await render(FormatBar(model: model), appearance, size), "bar-\(appearance == .aqua ? "light" : "dark")")
         }
-        model.convert(to: .csv)
+        model.select(.csv)
+        model.convertSelected()
+        XCTAssertTrue(model.isConverting)
         XCTAssertEqual(model.selectedFormat, .csv)
+        model.select(.markdown)
+        XCTAssertEqual(model.selectedFormat, .csv, "während der Umwandlung gesperrt")
         await model.finish()
         XCTAssertEqual(model.selectedFormat, .csv)
-        XCTAssertEqual(model.mainFormat, .csv)
+        XCTAssertEqual(model.selectedFormat, .csv)
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             try save(await render(FormatBar(model: model), appearance, size), "bar-\(appearance == .aqua ? "light" : "dark")-csv")
             try save(await render(FormatBar(model: model).disabled(true), appearance, size),

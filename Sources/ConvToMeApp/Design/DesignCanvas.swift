@@ -48,18 +48,41 @@ struct FilePreview: View {
     }
 }
 
-/// Schwebende Leiste mit den Zielformaten. Ein Klick wandelt um und speichert.
+/// Schwebende Leiste: links die Zielformate zur Auswahl, rechts groß die Hauptaktion.
 struct FormatBar: View {
     let model: ConversionModel
 
     var body: some View {
         ToMeFloatingBar {
-            VStack(spacing: ToMeTokens.spacing) {
-                row(nil) { $0.category != .text }
-                // Bei der Textkodierung bleibt das Format gleich, deshalb eine eigene Zeile.
-                row(loc("Textkodierung ändern in:", "Change text encoding to:")) { $0.category == .text }
+            // Bei schmaler Arbeitsfläche und vielen Formaten untereinander.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { choices; mainAction }
+                VStack(spacing: 12) { choices; mainAction }
             }
             .disabled(model.isConverting)
+        }
+        .padding(.horizontal, ToMeTokens.spacing)
+    }
+
+    private var mainAction: some View {
+        let format = model.selectedFormat?.name ?? ""
+        return Button { model.convertSelected() } label: {
+            Label(loc("Umwandeln", "Convert"), systemImage: "arrow.triangle.2.circlepath")
+                .font(.title3.weight(.semibold))
+        }
+        .buttonStyle(MainActionStyle())
+        .fixedSize()
+        .keyboardShortcut(.return, modifiers: [])
+        .help(loc("In \(format) umwandeln und als Kopie speichern (↩); das Original bleibt unverändert",
+                  "Convert to \(format) and save as a copy (↩); the original stays unchanged"))
+        .accessibilityLabel(loc("In \(format) umwandeln", "Convert to \(format)"))
+    }
+
+    private var choices: some View {
+        VStack(spacing: ToMeTokens.spacing) {
+            row(nil) { $0.category != .text }
+            // Bei der Textkodierung bleibt das Format gleich, deshalb eine eigene Zeile.
+            row(loc("Textkodierung ändern in:", "Change text encoding to:")) { $0.category == .text }
         }
     }
 
@@ -76,9 +99,9 @@ struct FormatBar: View {
     }
 
     private func button(_ format: OutputFormat, number: Int) -> some View {
-        let title = loc("In \(format.name) umwandeln", "Convert to \(format.name)")
+        let title = loc("Format \(format.name) wählen", "Choose format \(format.name)")
         let isSelected = format == model.selectedFormat
-        return Button { model.convertOnce(to: format) } label: { Text(verbatim: format.name).frame(minWidth: 40) }
+        return Button { model.select(format) } label: { Text(verbatim: format.name).frame(minWidth: 40) }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             // Eigene Fläche statt `tint`: Sie bleibt auch beim Umwandeln und in einem inaktiven Fenster weiß.
@@ -97,6 +120,23 @@ struct FormatBar: View {
             .help(number <= 5 ? "\(title) (⌘\(number))" : title)
             .accessibilityLabel(title)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Große blaue Hauptaktion. `borderedProminent` wird in inaktiven Fenstern grau, also gerade dann, wenn eine Datei aus dem
+/// Finder hineingezogen wird.
+private struct MainActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 40)
+            .background(.blue, in: Capsule())
+            .overlay { Capsule().fill(.black.opacity(configuration.isPressed ? 0.2 : 0)) }
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
     }
 }
 

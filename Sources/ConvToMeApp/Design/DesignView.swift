@@ -93,7 +93,7 @@ struct DesignView: View {
 
     // MARK: Toolbar
 
-    /// Anpassbar über „Symbolleiste anpassen …“. Fest ist die Hauptaktion: An ihr hängt ↩.
+    /// Nur Werkzeuge, anpassbar über „Symbolleiste anpassen …“. Die Hauptaktion steht unten auf der Arbeitsfläche.
     @ToolbarContentBuilder private var toolbar: some CustomizableToolbarContent {
         ToolbarItem(id: "startOver", placement: .navigation) {
             icon(loc("Neu beginnen", "Start Over"), "xmark.circle",
@@ -117,26 +117,11 @@ struct DesignView: View {
                 shell.showsInspector.toggle()
             }
         }
-        ToolbarItem(id: "main", placement: .primaryAction) { mainAction }
-            .customizationBehavior(.disabled)
     }
 
     /// In der Toolbar ist `title` auch die Beschriftung unter dem Symbol und im Anpassen-Fenster.
     private func icon(_ title: String, _ symbol: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: symbol) }.help(help)
-    }
-
-    /// Der einzige farbige Knopf im Fenster: die Abkürzung für das zuletzt benutzte Format.
-    private var mainAction: some View {
-        let format = model.mainFormat
-        return Button(format.map { loc("In \($0.name) umwandeln", "Convert to \($0.name)") } ?? loc("Umwandeln", "Convert")) {
-            if let format { model.convertOnce(to: format) }
-        }
-        .buttonStyle(.borderedProminent)
-        .keyboardShortcut(.return, modifiers: [])
-        .help(loc("Umwandeln und als Kopie speichern (↩); das Original bleibt unverändert",
-                  "Convert and save as a copy (↩); the original stays unchanged"))
-        .disabled(format == nil || model.isConverting)
     }
 
     private var badge: ToMeBadge { Self.localBadge }
@@ -148,9 +133,6 @@ struct DesignView: View {
 }
 
 extension ConversionModel {
-    /// Format der Hauptaktion: das zuletzt für diesen Dateityp benutzte, sonst das erste angebotene.
-    var mainFormat: OutputFormat? { selectedFormat ?? formats.first }
-
     /// Aus „Zuletzt verwendet“. Die Liste kann eine Datei noch nennen, die es nicht mehr gibt.
     func openRecent(_ url: URL) async {
         do {
@@ -163,10 +145,10 @@ extension ConversionModel {
         await open([url])
     }
 
-    /// Für Knöpfe mit Kürzel: Eine gehaltene Taste soll nicht eine Kopie nach der anderen anlegen.
-    func convertOnce(to format: OutputFormat) {
+    /// Für die Hauptaktion mit ↩: Eine gehaltene Taste soll nicht eine Kopie nach der anderen anlegen.
+    func convertSelected() {
         if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
-        convert(to: format)
+        if let selectedFormat { convert(to: selectedFormat) }
     }
 }
 

@@ -30,8 +30,8 @@ Conv to me is the sister app of [Paper to me](https://github.com/Hank1210/paper-
 
 ### How it works
 
-- **One click.** Drop a file on the window, press ⌘V or use "Open With". Click a format, and the copy is saved next to
-  the original.
+- **Two clicks.** Drop a file on the window, press ⌘V or use "Open With". Choose a format and click "Convert" (↩). The copy
+  is saved next to the original.
 
 - **Many files at once.** Drop several files and convert them all to one format. A damaged file does not stop the
   others.

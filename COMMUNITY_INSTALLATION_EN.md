@@ -46,7 +46,8 @@ Only allow the app if you downloaded it from the project's GitHub page and the c
 
 ## First start
 
-The app needs no setup and no account. Drop a file on the window and click the format you want.
+The app needs no setup and no account. Drop a file on the window, choose a format and click
+"Convert".
 
 The copy is saved next to the original. If the name is already taken there, the app asks once for access to the folder,
 because macOS allows other names only with your permission. Choose the suggested folder and click "Allow". It is
