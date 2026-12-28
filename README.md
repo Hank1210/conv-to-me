@@ -1,5 +1,9 @@
 # Conv to me
 
+<p align="center">
+  <img src="https://github.com/Hank1210/conv-to-me/releases/download/v1.0.0/Conv-to-me-icon.png" width="160" alt="Conv to me app icon">
+</p>
+
 <p align="center"><strong>File in. Pick a format. Done.</strong></p>
 
 A native macOS app that does one thing: it converts files from one format to another. Images, videos, audio, documents,
@@ -134,6 +138,7 @@ in `build/`.
 | --- | --- |
 | `Sources/ConvertEngine/` | Conversion logic without user interface, one converter per kind of file |
 | `Sources/ConvToMeApp/` | User interface, saving in the sandbox and Finder services |
+| `Scripts/make-icon.swift` | Draws the app icon during the build |
 | `Scripts/test-sandbox.sh` | Tests saving and the Finder service in the real app sandbox |
 | `Scripts/make-release.sh` | Creates the release zip file and its checksum |
 

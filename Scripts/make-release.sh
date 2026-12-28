@@ -35,6 +35,9 @@ ditto -c -k --sequesterRsrc --keepParent "$APP" "build/$ZIP"
 # Die Prüfsummendatei nennt nur den Dateinamen, damit `shasum -c` im Download-Ordner funktioniert.
 (cd build && shasum -a 256 "$ZIP" > "$ZIP.sha256")
 
+# Bild für README und Release-Seite; liegt nicht im Repo.
+cp build.noindex/AppIcon-1024.png build/Conv-to-me-icon.png
+
 echo "Fertig:"
 echo "  $PWD/build/$ZIP"
 echo "  $PWD/build/$ZIP.sha256"
