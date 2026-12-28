@@ -18,10 +18,12 @@ final class ToMeShellState {
     /// Unter dieser Kennung merkt sich macOS die angepasste Toolbar. Je Prozess darf es nur ein Fenster damit geben,
     /// sonst gleicht macOS die Toolbars ab und stürzt dabei ab. Tests öffnen viele und vergeben je eine eigene.
     var toolbarID = "main"
+    let recents: ToMeRecents
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, recents: ToMeRecents? = nil) {
         self.defaults = defaults
+        self.recents = recents ?? ToMeRecents()
         // `bool(forKey:)` versteht auch das „YES“ eines Startparameters.
         usesNewDesign = defaults.bool(forKey: Key.newDesign)
         showsSidebar = defaults.object(forKey: Key.sidebar) == nil || defaults.bool(forKey: Key.sidebar)

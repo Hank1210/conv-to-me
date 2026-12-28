@@ -28,8 +28,12 @@ struct DesignView: View {
     var body: some View {
         ToMeWindow(state: shell, title: model.title, subtitle: model.kindAndSize, badge: badge, minimumSize: Self.minimumSize,
                    minimumCanvasWidth: Self.minimumCanvasWidth) {
-            // Platzhalter, bis die Liste der zuletzt verwendeten Dateien kommt.
-            placeholder(loc("Zuletzt verwendet", "Recent"), loc("Noch keine Dateien", "No files yet")).listStyle(.sidebar)
+            ToMeRecentList(recents: shell.recents, title: loc("Zuletzt verwendet", "Recent"),
+                           emptyText: loc("Noch keine Dateien", "No files yet"),
+                           clearTitle: loc("Liste leeren", "Clear List"), symbol: "doc") { url in
+                Task { await model.openRecent(url) }
+            }
+            .disabled(model.isConverting)
         } canvas: {
             ZStack { canvas }
                 .animation(ToMeTokens.fade, value: contentKind)
@@ -51,9 +55,14 @@ struct DesignView: View {
                                                         set: { if !$0 { model.message = nil } })) {
             Button("OK") {}
         }
+        .onAppear { shell.recents.reload() }
+        .onChange(of: recentFile, initial: true) { if let recentFile { shell.recents.note(recentFile) } }
         // Beim Wechsel der Sprache alles neu aufbauen.
         .id(model.settings.language)
     }
+
+    /// Für „Zuletzt verwendet“: nur eine einzeln geöffnete Datei. Eingefügtes liegt in einem temporären Ordner.
+    private var recentFile: URL? { model.file.flatMap { $0.isPasted ? nil : $0.url } }
 
     // MARK: Arbeitsfläche
 
@@ -80,10 +89,6 @@ struct DesignView: View {
         ToMeEmptyState(icon: NSApp.applicationIconImage, name: AppIdentity.name, claim: AppIdentity.claim,
                        text: loc("Dateien hierher ziehen", "Drop files here"),
                        buttonTitle: loc("Datei wählen …", "Choose File…")) { model.showOpenPanel() }
-    }
-
-    private func placeholder(_ title: String, _ text: String) -> some View {
-        List { Section(title) { Text(text).foregroundStyle(.secondary) } }
     }
 
     // MARK: Toolbar
@@ -144,6 +149,18 @@ struct DesignView: View {
 extension ConversionModel {
     /// Format der Hauptaktion: das zuletzt für diesen Dateityp benutzte, sonst das erste angebotene.
     var mainFormat: OutputFormat? { preferredFormat ?? formats.first }
+
+    /// Aus „Zuletzt verwendet“. Die Liste kann eine Datei noch nennen, die es nicht mehr gibt.
+    func openRecent(_ url: URL) async {
+        do {
+            _ = try url.checkResourceIsReachable()
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            message = loc("„\(url.lastPathComponent)“ gibt es an diesem Ort nicht mehr.",
+                          "“\(url.lastPathComponent)” is no longer at this location.")
+            return
+        } catch {}
+        await open([url])
+    }
 
     /// Für Knöpfe mit Kürzel: Eine gehaltene Taste soll nicht eine Kopie nach der anderen anlegen.
     func convertOnce(to format: OutputFormat) {

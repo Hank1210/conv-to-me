@@ -44,7 +44,8 @@ for (path, type) in [(CommandLine.arguments[1], "public.heic"), (CommandLine.arg
 S
 swift build.noindex/make-image.swift "$T/foto.heic" "$T/bild.png"
 cp "$T/foto.heic" "$T/a.heic"; cp "$T/foto.heic" "$T/b.heic"; cp "$T/bild.png" "$T/b.png"
-cp "$T/foto.heic" "$T/vorschau.heic"
+cp "$T/foto.heic" "$T/vorschau.heic"; cp "$T/foto.heic" "$T/gemerkt.heic"
+: > "$T/letzte-oeffnen.txt"; : > "$T/letzte-leeren.txt"
 mkdir "$T/dienst"
 for i in {01..20}; do cp "$T/foto.heic" "$T/dienst/$i.heic"; done
 cat > build.noindex/service.swift <<'S'
@@ -89,6 +90,10 @@ trimmed() { sed 's/ *$//' | paste -sd'|' -; }
 
 expect "HEIC ohne Freigabe und ohne Frage" "$(run "$T/foto.heic" | trimmed)" "jpg foto.jpg|png foto.png|tiff foto.tiff"
 expect "Vorschaubild ohne Freigabe" "$(run "$T/vorschau.heic" | trimmed)" "VORSCHAU true"
+expect "In „Zuletzt verwendet“ eintragen" "$(run "$T/gemerkt.heic" | trimmed)" "EINGETRAGEN"
+expect "Nach Neustart aus „Zuletzt verwendet“, ohne Frage" "$(run "$T/letzte-oeffnen.txt" | trimmed)" "GEMERKT gemerkt.jpg"
+expect "„Zuletzt verwendet“ leeren" "$(run "$T/letzte-leeren.txt" | trimmed)" "GELEERT"
+expect "Geleerte Liste bleibt leer" "$(run "$T/letzte-oeffnen.txt" | trimmed)" "NICHT IN DER LISTE"
 expect "PNG ohne Freigabe und ohne Frage" "$(run "$T/bild.png" | trimmed)" "jpg bild.jpg|heic bild.heic|tiff bild.tiff"
 expect "JSON ohne Freigabe und ohne Frage" "$(run "$T/liste.json" | trimmed)" "csv liste.csv|md liste.md"
 expect "CSV ohne Frage, nur gleiche Endung fragt" "$(run "$T/preise.csv" | trimmed)" \
@@ -113,7 +118,7 @@ expect "Originale des Dienstes unverändert" "$(shasum "$T"/dienst/*.heic)" "$BE
 expect "Ordner freigeben" "$(run "$T" | trimmed)" "ORDNER true"
 expect "Freigabe gilt nach Neustart" "$(run "$T/foto.heic" | trimmed)" "jpg foto-1.jpg|png foto-1.png|tiff foto-1.tiff"
 expect "Batch mit Freigabe" "$(run "$T/a.heic" "$T/b.heic" "$T/b.png" | trimmed)" "a-1.jpg b-1.jpg b-2.jpg"
-expect "Originale unverändert" "$(shasum "$T"/{a.heic,b.heic,b.png,bild.png,brief.docx,film.mov,foto.heic,liste.json,notiz.md,preise.csv,seite.html,ton.wav,vorschau.heic})" "$BEFORE"
+expect "Originale unverändert" "$(shasum "$T"/{a.heic,b.heic,b.png,bild.png,brief.docx,film.mov,foto.heic,gemerkt.heic,letzte-leeren.txt,letzte-oeffnen.txt,liste.json,notiz.md,preise.csv,seite.html,ton.wav,vorschau.heic})" "$BEFORE"
 
 "$LSREGISTER" -u "$APP" || true
 rm -rf "$APP"

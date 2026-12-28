@@ -257,6 +257,73 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    /// Eine einzelne Datei kommt oben in „Zuletzt verwendet“; mehrere und Eingefügtes nicht.
+    func testRecentsFollowTheOpenedFile() async throws {
+        let model = try await makeModel(.de, files: 3)
+        let files = model.items.map(\.file.url)
+        var noted: [URL] = [], cleared = 0
+        let recents = ToMeRecents(store: .init(load: { [files[1], files[0]] }, note: { noted.append($0) },
+                                               clear: { cleared += 1 }))
+        func show() async throws -> NSBitmapImageRep {
+            try await render(MainView(model: model, shell: makeShell(recents: recents)), .aqua, DesignView.defaultSize)
+        }
+        try save(await show(), "recents")
+        XCTAssertEqual(noted, [])
+        XCTAssertEqual(recents.urls, [files[1], files[0]])
+
+        await model.open([files[0]])
+        try save(await show(), "recents-file")
+        XCTAssertEqual(noted, [files[0]])
+        XCTAssertEqual(recents.urls, [files[0], files[1]])
+
+        await model.open(imageData: try Data(contentsOf: files[0]))
+        XCTAssertEqual(model.file?.isPasted, true)
+        _ = try await show()
+        XCTAssertEqual(noted, [files[0]])
+        model.startOver()
+
+        // Die alte Oberfläche führt keine Liste.
+        await model.open([files[2]])
+        let old = makeShell(recents: recents)
+        old.usesNewDesign = false
+        _ = try await render(MainView(model: model, shell: old), .aqua, DesignView.defaultSize)
+        XCTAssertEqual(noted, [files[0]])
+
+        recents.clear()
+        XCTAssertEqual(cleared, 1)
+        XCTAssertTrue(recents.urls.isEmpty)
+    }
+
+    func testMissingRecentFile() async throws {
+        let model = try await makeModel(.de, files: 1)
+        let opened = model.file
+        await model.openRecent(folder.appendingPathComponent("weg.png"))
+        XCTAssertEqual(model.message, "„weg.png“ gibt es an diesem Ort nicht mehr.")
+        XCTAssertEqual(model.file, opened)
+        model.message = nil
+        model.startOver()
+        await model.openRecent(try XCTUnwrap(opened).url)
+        XCTAssertNil(model.message)
+        XCTAssertEqual(model.file, opened)
+    }
+
+    /// Speicherort und Hinweis nebeneinander im kleinsten Fenster.
+    func testRendersDestination() async throws {
+        for language in AppLanguage.allCases {
+            let model = try await makeModel(language, files: 1)
+            let note = folder.appendingPathComponent("Programm.xyz")
+            try Data([0, 1, 2]).write(to: note)
+            model.settings.location = .fixedFolder
+            await model.open([try XCTUnwrap(model.file).url, note])
+            XCTAssertEqual(model.unsupportedCount, 1)
+            for (name, target) in [("none", nil), ("long", "Umgewandelte Dateien aus dem Urlaub am Meer im letzten Sommer")] {
+                model.settings.fixedFolder = target.map { folder.appendingPathComponent($0) }
+                let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
+                try save(picture, "\(language.rawValue)-destination-\(name)")
+            }
+        }
+    }
+
     /// ↩ wandelt in das erste Format um und danach in das zuletzt benutzte.
     func testReturnConvertsToTheLastFormat() async throws {
         let model = try await makeModel(.de, files: 1)
@@ -319,8 +386,8 @@ final class DesignTests: XCTestCase {
     // MARK: Hilfen
 
     /// Jedes Testfenster braucht eine eigene Toolbar-Kennung, siehe `toolbarID`.
-    private func makeShell() -> ToMeShellState {
-        let shell = ToMeShellState(defaults: UserDefaults(suiteName: suite)!)
+    private func makeShell(recents: ToMeRecents? = nil) -> ToMeShellState {
+        let shell = ToMeShellState(defaults: UserDefaults(suiteName: suite)!, recents: recents)
         shell.usesNewDesign = true
         shell.toolbarID = UUID().uuidString
         return shell

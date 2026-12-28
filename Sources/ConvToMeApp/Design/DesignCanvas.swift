@@ -87,7 +87,7 @@ struct FormatBar: View {
     }
 }
 
-/// Linke Seite der Statusleiste: Fortschritt mit Abbrechen, danach das Ergebnis.
+/// Linke Seite der Statusleiste: Speicherort, beim Umwandeln der Fortschritt mit Abbrechen, danach das Ergebnis.
 struct DesignStatus: View {
     let model: ConversionModel
 
@@ -110,10 +110,29 @@ struct DesignStatus: View {
                  : loc("\(model.saved.count) gespeichert", "\(model.saved.count) saved"))
                 .truncationMode(.middle)
             Button(loc("Im Finder zeigen", "Show in Finder")) { model.showInFinder() }.controlSize(.small)
+        } else {
+            Label { Text(verbatim: destination.text).truncationMode(.middle) } icon: { Image(systemName: "folder") }
+                .help(destination.help)
         }
         if let problems = model.problems {
             Label { Text(verbatim: problems) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
                 .help(problems)
+                // Bei wenig Platz kürzt sich der Speicherort oder Dateiname, nicht der Hinweis.
+                .layoutPriority(1)
         }
+    }
+
+    /// Wohin die nächste Kopie kommt. Eingefügtes landet immer im festen Ordner.
+    private var destination: (text: String, help: String) {
+        let settings = model.settings
+        guard settings.location == .fixedFolder || model.file?.isPasted == true else {
+            return (loc("Speichert neben dem Original", "Saves next to the original"),
+                    loc("Kopien landen im selben Ordner wie das Original.", "Copies are saved in the same folder as the original."))
+        }
+        guard let folder = settings.fixedFolder else {
+            return (loc("Fragt nach dem Ordner", "Asks for the folder"),
+                    loc("Es ist noch kein fester Ordner gewählt.", "No fixed folder has been chosen yet."))
+        }
+        return (loc("Speichert in „\(folder.lastPathComponent)“", "Saves in “\(folder.lastPathComponent)”"), folder.path)
     }
 }

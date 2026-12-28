@@ -97,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = ConversionModel()
     #endif
 
-    let shell = ToMeShellState()
+    let shell = ToMeShellState(recents: ToMeRecents(store: .system))
 
     /// `false`, wenn die App nur für einen Dienst oder eine Mitteilung gestartet wurde und das Fenster verborgen bleibt.
     private var showsWindow = true
