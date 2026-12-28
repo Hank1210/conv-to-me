@@ -15,6 +15,8 @@ final class AppSettings {
     var fixedFolder: URL? { didSet { store(fixedFolder, .fixedFolder) } }
     /// Mitteilung, wenn ein Finder-Dienst fertig ist.
     var notifiesWhenDone = true { didSet { store(notifiesWhenDone, .notifiesWhenDone) } }
+    /// Gewählte Sprache der Oberfläche; `nil` folgt dem System.
+    var language: AppLanguage? { didSet { LanguageStore(defaults: defaults).choose(language) } }
     /// Zuletzt gewähltes Zielformat je Eingangstyp, beides als Kennung.
     private var lastFormats: [String: String] = [:] { didSet { store(lastFormats, .lastFormats) } }
 
@@ -24,6 +26,9 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let languages = LanguageStore(defaults: defaults)
+        languages.apply()
+        language = languages.choice
         options = load(.options) ?? options
         location = load(.location) ?? location
         fixedFolder = load(.fixedFolder)

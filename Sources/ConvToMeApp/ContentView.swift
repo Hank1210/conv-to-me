@@ -15,7 +15,6 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .frame(minWidth: 500, minHeight: model.isBatch ? 480 : 360)
         .overlay {
             if isDropTarget, !model.items.isEmpty {
                 Rectangle().strokeBorder(Color.accentColor, lineWidth: 4)
@@ -35,6 +34,16 @@ struct ContentView: View {
                                                         set: { if !$0 { model.message = nil } })) {
             Button("OK") {}
         }
+        // Beim Wechsel der Sprache alles neu aufbauen.
+        .id(model.settings.language)
+    }
+}
+
+extension ConversionModel {
+    /// Name der geöffneten Datei oder Anzahl der Dateien.
+    var title: String {
+        items.isEmpty ? AppIdentity.name
+            : file?.url.lastPathComponent ?? loc("\(items.count) Dateien", "\(items.count) files")
     }
 }
 
@@ -74,7 +83,7 @@ private struct FileView: View {
                 Image(nsImage: NSWorkspace.shared.icon(for: model.items[0].file.type))
                     .resizable().frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: model.title).font(.headline).lineLimit(1).truncationMode(.middle)
                     Text(verbatim: details).font(.callout).foregroundStyle(.secondary)
                 }
             }
@@ -144,10 +153,6 @@ private struct FileView: View {
                 .disabled(model.isConverting)
             }
         }
-    }
-
-    private var title: String {
-        model.file?.url.lastPathComponent ?? loc("\(model.items.count) Dateien", "\(model.items.count) files")
     }
 
     private var details: String {

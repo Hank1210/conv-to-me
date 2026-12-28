@@ -4,9 +4,20 @@ import SwiftUI
 struct SettingsView: View {
     let model: ConversionModel
     @Bindable var settings: AppSettings
+    @Bindable var shell: ToMeShellState
 
     var body: some View {
         Form {
+            Section(loc("Allgemein", "General")) {
+                Picker(loc("Sprache der App:", "App language:"), selection: $settings.language) {
+                    Text(loc("Wie System (Standard)", "Same as system (default)")).tag(AppLanguage?.none)
+                    ForEach(AppLanguage.allCases, id: \.self) { Text(verbatim: $0.displayName).tag(Optional($0)) }
+                }
+                Text(loc("Fenster wechseln sofort, die Menüleiste nach einem Neustart der App.",
+                         "Windows change right away, the menu bar after you restart the app."))
+                    .font(.callout).foregroundStyle(.secondary)
+                Toggle(loc("Neues Design (Vorschau)", "New design (preview)"), isOn: $shell.usesNewDesign)
+            }
             Section(loc("Speicherort", "Save location")) {
                 Picker(loc("Kopien speichern:", "Save copies:"), selection: $settings.location) {
                     Text(loc("Neben dem Original", "Next to the original")).tag(SaveLocation.besideOriginal)
@@ -52,5 +63,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         // Alle Abschnitte zusammen sind höher als ein MacBook-Bildschirm; das Formular lässt sich scrollen.
         .frame(width: 480, height: 640)
+        // Beim Wechsel der Sprache alles neu aufbauen.
+        .id(settings.language)
     }
 }

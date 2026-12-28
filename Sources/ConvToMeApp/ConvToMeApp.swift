@@ -28,10 +28,10 @@ struct ConvToMeApp: App {
 
     var body: some Scene {
         Window(AppIdentity.name, id: "main") {
-            ContentView(model: delegate.model)
+            MainView(model: delegate.model, shell: delegate.shell)
                 .background(WindowHook { delegate.attach($0) })
         }
-        .defaultSize(width: 520, height: 400)
+        .defaultSize(delegate.shell.usesNewDesign ? DesignView.defaultSize : CGSize(width: 520, height: 400))
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button(loc("Über \(AppIdentity.name)", "About \(AppIdentity.name)")) { delegate.showAbout() }
@@ -40,10 +40,11 @@ struct ConvToMeApp: App {
             CommandGroup(replacing: .pasteboard) {
                 Button(loc("Einfügen", "Paste")) { Task { await delegate.model.paste() } }.keyboardShortcut("v")
             }
+            CommandGroup(after: .sidebar) { ShellCommands(shell: delegate.shell) }
         }
 
         Settings {
-            SettingsView(model: delegate.model, settings: delegate.model.settings)
+            SettingsView(model: delegate.model, settings: delegate.model.settings, shell: delegate.shell)
         }
     }
 }
@@ -87,6 +88,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #else
     let model = ConversionModel()
     #endif
+
+    let shell = ToMeShellState()
 
     /// `false`, wenn die App nur für einen Dienst gestartet wurde und das Fenster verborgen bleibt.
     private var showsWindow = true
@@ -178,7 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Kein eigenes SwiftUI-Fenster: macOS stellte es sonst beim nächsten Start wieder her, auch bei einem Dienst.
     func showAbout() {
-        let window = aboutWindow ?? {
+        // Ein geschlossenes Fenster entsteht neu, damit es die gewählte Sprache zeigt.
+        let window = aboutWindow.flatMap { $0.isVisible ? $0 : nil } ?? {
             let notices = Notices.attributed(Notices.bundled ?? "")
             let window = NSWindow(contentViewController: NSHostingController(
                 rootView: AboutView(version: AppIdentity.version, notices: notices)))
