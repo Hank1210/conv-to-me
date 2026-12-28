@@ -46,11 +46,48 @@ extension ConversionModel {
             : file?.url.lastPathComponent ?? loc("\(items.count) Dateien", "\(items.count) files")
     }
 
+    /// Fehlgeschlagene und nicht unterstützte Dateien. Bei einer einzelnen Datei steht der Fehler im Dialog.
+    var problems: String? {
+        var parts: [String] = []
+        let failed = items.count { if case .failed = $0.status { true } else { false } }
+        if isBatch, failed > 0 { parts.append(loc("\(failed) fehlgeschlagen", "\(failed) failed")) }
+        if unsupportedCount > 0 {
+            parts.append(loc("\(unsupportedCount) nicht unterstützt", "\(unsupportedCount) not supported"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    func contains(_ type: UTType) -> Bool { items.contains { $0.file.type == type } }
+    func offers(_ category: FormatCategory) -> Bool { formats.contains { $0.category == category } }
+
     /// Art und Größe, bei mehreren Dateien nur die Größe.
     var kindAndSize: String {
         guard !items.isEmpty else { return "" }
         let size = ByteCountFormatter.string(fromByteCount: items.reduce(0) { $0 + Int64($1.file.bytes) }, countStyle: .file)
         return [file?.type.localizedDescription, size].compactMap(\.self).joined(separator: " · ")
+    }
+}
+
+/// Optionen, die für die geöffneten Dateien von Bedeutung sind.
+struct FileOptions: View {
+    let model: ConversionModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.offers(.image) { ImageOptions(settings: model.settings) }
+            if model.offers(.video) { VideoOptions(settings: model.settings) }
+            if model.formats.contains(.m4a) { AudioOptions(settings: model.settings) }
+            if model.formats.contains(.pdf) { DocumentOptions(settings: model.settings) }
+            if model.contains(OutputFormat.markdown.type) { MarkdownOptions(settings: model.settings) }
+            // Bei JSON stehen die Spaltennamen schon in den Daten.
+            if model.contains(.commaSeparatedText) { TableOptions(settings: model.settings) }
+            if model.contains(.json) { CSVOptions(settings: model.settings) }
+            if model.offers(.text) { TextOptions(settings: model.settings) }
+        }
+    }
+
+    static func areNeeded(for model: ConversionModel) -> Bool {
+        model.formats.contains(.m4a) || [.image, .video, .document, .data, .text].contains(where: model.offers)
     }
 }
 
@@ -94,7 +131,7 @@ private struct FileView: View {
                     Text(verbatim: details).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            if model.isBatch { BatchList(items: model.items) }
+            if model.isBatch { BatchList(items: model.items).listStyle(.bordered).frame(minHeight: 120) }
             // Bei der Textkodierung bleibt das Format gleich, deshalb eine eigene Zeile.
             VStack(alignment: .leading, spacing: 8) {
                 buttons(loc("Umwandeln in:", "Convert to:")) { $0.category != .text }
@@ -115,20 +152,9 @@ private struct FileView: View {
                     Button(loc("Abbrechen", "Cancel")) { model.cancel() }.keyboardShortcut(.cancelAction)
                 }
             }
-            if hasOptions {
+            if FileOptions.areNeeded(for: model) {
                 DisclosureGroup(loc("Optionen", "Options")) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if offers(.image) { ImageOptions(settings: model.settings) }
-                        if offers(.video) { VideoOptions(settings: model.settings) }
-                        if model.formats.contains(.m4a) { AudioOptions(settings: model.settings) }
-                        if model.formats.contains(.pdf) { DocumentOptions(settings: model.settings) }
-                        if contains(OutputFormat.markdown.type) { MarkdownOptions(settings: model.settings) }
-                        // Bei JSON stehen die Spaltennamen schon in den Daten.
-                        if contains(.commaSeparatedText) { TableOptions(settings: model.settings) }
-                        if contains(.json) { CSVOptions(settings: model.settings) }
-                        if offers(.text) { TextOptions(settings: model.settings) }
-                    }
-                    .padding(.top, 8)
+                    FileOptions(model: model).padding(.top, 8)
                 }
                 .disabled(model.isConverting)
             }
@@ -136,12 +162,6 @@ private struct FileView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func contains(_ type: UTType) -> Bool { model.items.contains { $0.file.type == type } }
-    private func offers(_ category: FormatCategory) -> Bool { model.formats.contains { $0.category == category } }
-    private var hasOptions: Bool {
-        offers(.image) || offers(.video) || model.formats.contains(.m4a) || offers(.document) || offers(.data) || offers(.text)
     }
 
     @ViewBuilder
@@ -163,18 +183,12 @@ private struct FileView: View {
     }
 
     private var details: String {
-        var parts = [model.kindAndSize]
-        let failed = model.items.count { if case .failed = $0.status { true } else { false } }
-        if model.isBatch, failed > 0 { parts.append(loc("\(failed) fehlgeschlagen", "\(failed) failed")) }
-        if model.unsupportedCount > 0 {
-            parts.append(loc("\(model.unsupportedCount) nicht unterstützt", "\(model.unsupportedCount) not supported"))
-        }
-        return parts.joined(separator: " · ")
+        [model.kindAndSize, model.problems].compactMap(\.self).joined(separator: " · ")
     }
 }
 
 /// Dateien eines Batches mit ihrem Stand.
-private struct BatchList: View {
+struct BatchList: View {
     let items: [ConversionItem]
 
     var body: some View {
@@ -193,8 +207,6 @@ private struct BatchList: View {
                 }
                 .help(item.file.url.path)
             }
-            .listStyle(.bordered)
-            .frame(minHeight: 120)
             .onChange(of: items.first { $0.status == .working }?.id) { _, id in if let id { proxy.scrollTo(id) } }
         }
     }

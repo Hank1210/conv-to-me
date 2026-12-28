@@ -83,7 +83,7 @@ final class DesignTests: XCTestCase {
                 let model = try await makeModel(language, files: hasFile ? 1 : 0)
                 for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                     let file = "\(language.rawValue)-\(name)-\(hasFile ? "file" : "empty")"
-                    let picture = try render(MainView(model: model, shell: makeShell()), appearance, size)
+                    let picture = try await render(MainView(model: model, shell: makeShell()), appearance, size)
                     XCTAssertEqual(picture.size, size, file)
                     try save(picture, file)
                 }
@@ -95,7 +95,7 @@ final class DesignTests: XCTestCase {
     func testSmallestWindow() async throws {
         for files in [0, 1, 12] {
             let model = try await makeModel(.de, files: files)
-            let picture = try render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize) { window in
+            let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize) { window in
                 // Ohne Titel- und Symbolleiste, wie bei der bisherigen Oberfläche.
                 XCTAssertEqual(window.contentLayoutRect.size, DesignView.minimumSize)
             }
@@ -115,7 +115,7 @@ final class DesignTests: XCTestCase {
                 let shell = makeShell()
                 shell.showsInspector = showsInspector
                 let name = "\(language.rawValue)-toolbar-\(showsInspector ? "inspector" : "plain")"
-                let picture = try render(MainView(model: model, shell: shell), .aqua, DesignView.minimumSize) { window in
+                let picture = try await render(MainView(model: model, shell: shell), .aqua, DesignView.minimumSize) { window in
                     let toolbar = try XCTUnwrap(window.toolbar)
                     XCTAssertTrue(toolbar.allowsUserCustomization)
                     let ids = toolbar.items.map(\.itemIdentifier.rawValue)
@@ -130,11 +130,64 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    /// Fünf Formate und vier Kodierungen, mehr bietet keine Datei an. Die Leiste muss in die schmalste Arbeitsfläche passen.
+    func testFormatBarFitsSmallestCanvas() async throws {
+        let file = folder.appendingPathComponent("Notiz.txt")
+        try Data("Grüße vom Meer".utf8).write(to: file)
+        for language in AppLanguage.allCases {
+            let model = try await makeModel(language, files: 0)
+            await model.open([file])
+            XCTAssertEqual(model.formats.count, 9)
+            let bar = NSHostingView(rootView: FormatBar(model: model)).fittingSize
+            XCTAssertLessThanOrEqual(bar.width, ToMeTokens.minimumCanvasWidth - 16, "\(language)")
+            let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
+            try save(picture, "\(language.rawValue)-text")
+        }
+    }
+
+    func testThumbnails() async throws {
+        let image = try await makeModel(.de, files: 1)
+        let picture = await FilePreview.thumbnail(for: try XCTUnwrap(image.file), scale: 1)
+        XCTAssertEqual(picture?.size, CGSize(width: 900, height: 600))
+
+        // Eingefügtes hat keine Endung.
+        let pasted = ConversionModel(defaults: defaults) { _, _ in nil }
+        await pasted.open(imageData: try Data(contentsOf: XCTUnwrap(image.file).url))
+        let pastedPicture = await FilePreview.thumbnail(for: try XCTUnwrap(pasted.file), scale: 1)
+        XCTAssertNotNil(pastedPicture)
+        pasted.startOver()
+
+        let page = folder.appendingPathComponent("Seite.html")
+        try Data("<h1>Titel</h1>".utf8).write(to: page)
+        await image.open([page])
+        let pagePicture = await FilePreview.thumbnail(for: try XCTUnwrap(image.file), scale: 1)
+        XCTAssertNil(pagePicture, "HTML bekommt nie ein Vorschaubild")
+    }
+
+    /// Ergebnis, teilweise fehlgeschlagener Stapel und zuletzt benutztes Format, im kleinsten Fenster.
+    func testRendersResults() async throws {
+        for language in AppLanguage.allCases {
+            for files in [1, 12] {
+                let model = try await makeModel(language, files: files)
+                if files > 1 { try Data("kaputt".utf8).write(to: model.items[2].file.url) }
+                model.convert(to: .jpeg)
+                await model.finish()
+                XCTAssertEqual(model.saved.count, files == 1 ? 1 : 11)
+                let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
+                try save(picture, "\(language.rawValue)-done-\(files)")
+                // Wie im aktiven Fenster, sonst zeichnet macOS die Tönung des zuletzt benutzten Formats nicht.
+                let bar = FormatBar(model: model).environment(\.controlActiveState, .key)
+                try save(await render(bar, .aqua, CGSize(width: 480, height: 140)), "bar-active")
+                for url in model.saved { try FileManager.default.removeItem(at: url) }
+            }
+        }
+    }
+
     /// ↩ wandelt in das erste Format um und danach in das zuletzt benutzte.
     func testReturnConvertsToTheLastFormat() async throws {
         let model = try await makeModel(.de, files: 1)
         XCTAssertEqual(model.mainFormat, .jpeg)
-        _ = try render(MainView(model: model, shell: makeShell()), .aqua, DesignView.defaultSize) { window in
+        _ = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.defaultSize) { window in
             let number = window.windowNumber
             let event = try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: number,
@@ -154,7 +207,7 @@ final class DesignTests: XCTestCase {
     func testSwitchingWhileTheWindowIsOpen() async throws {
         let model = try await makeModel(.de, files: 1)
         let shell = makeShell()
-        _ = try render(MainView(model: model, shell: shell), .aqua, DesignView.defaultSize) { window in
+        _ = try await render(MainView(model: model, shell: shell), .aqua, DesignView.defaultSize) { window in
             for step in 0..<3 {
                 for language in AppLanguage.allCases {
                     model.settings.language = language
@@ -176,16 +229,16 @@ final class DesignTests: XCTestCase {
         for files in [0, 1, 12] {
             let model = try await makeModel(.de, files: files), shell = makeShell()
             shell.usesNewDesign = false
-            try save(try render(MainView(model: model, shell: shell), .aqua, CGSize(width: 520, height: 520)), "old-\(files)")
+            try save(await render(MainView(model: model, shell: shell), .aqua, CGSize(width: 520, height: 520)), "old-\(files)")
         }
     }
 
-    func testRendersSettings() throws {
+    func testRendersSettings() async throws {
         for language in AppLanguage.allCases {
             let settings = AppSettings(defaults: defaults)
             settings.language = language
             let view = SettingsView(model: ConversionModel(defaults: defaults), settings: settings, shell: makeShell())
-            try save(try render(view, .aqua, CGSize(width: 480, height: 672)), "\(language.rawValue)-settings")
+            try save(await render(view, .aqua, CGSize(width: 480, height: 672)), "\(language.rawValue)-settings")
         }
     }
 
@@ -202,9 +255,11 @@ final class DesignTests: XCTestCase {
     private func makeModel(_ language: AppLanguage, files: Int) async throws -> ConversionModel {
         let model = ConversionModel(defaults: defaults) { _, _ in nil }
         model.settings.language = language
-        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 40, bitsPerSample: 8,
-                                     samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
-                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let context = CGContext(data: nil, width: 900, height: 600, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 900, height: 600))
+        let image = NSBitmapImageRep(cgImage: context.makeImage()!)
         let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
         let urls = try (0..<files).map { number in
             let url = folder.appendingPathComponent("Urlaub am Meer \(number + 1).png")
@@ -233,7 +288,7 @@ final class DesignTests: XCTestCase {
 
     /// Zeichnet in ein Fenster, das nie erscheint: `ImageRenderer` kann Seitenleiste, Inspektor und Toolbar nicht abbilden.
     private func render(_ view: some View, _ appearance: NSAppearance.Name, _ size: CGSize,
-                        check: (NSWindow) throws -> Void = { _ in }) throws -> NSBitmapImageRep {
+                        check: (NSWindow) throws -> Void = { _ in }) async throws -> NSBitmapImageRep {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
                               styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -241,8 +296,8 @@ final class DesignTests: XCTestCase {
         window.contentViewController = NSHostingController(rootView: view)
         window.setFrame(CGRect(origin: .zero, size: size), display: false)
         defer { window.close() }
-        // SwiftUI baut Toolbar und Spalten erst in den nächsten Durchläufen auf.
-        settle(0.5)
+        // SwiftUI baut Toolbar und Spalten erst in den nächsten Durchläufen auf, das Vorschaubild kommt danach.
+        try await Task.sleep(for: .seconds(0.7))
         let frame = try XCTUnwrap(window.contentView?.superview)
         frame.layoutSubtreeIfNeeded()
         try check(window)

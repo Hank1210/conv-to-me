@@ -1,0 +1,119 @@
+import ConvertEngine
+import QuickLookThumbnailing
+import SwiftUI
+
+/// Vorschaubild der geöffneten Datei. macOS erzeugt es; gelingt das nicht, steht dort das Symbol des Dateityps.
+struct FilePreview: View {
+    let file: InputFile
+    @Environment(\.displayScale) private var displayScale
+    @State private var picture: NSImage?
+
+    var body: some View {
+        ZStack {
+            if let picture {
+                Image(nsImage: picture)
+                    .resizable()
+                    .scaledToFit()
+                    // Kleine Bilder nicht unscharf vergrößern.
+                    .frame(maxWidth: picture.size.width, maxHeight: picture.size.height)
+                    .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(for: file.type)).resizable().frame(width: 128, height: 128)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityAddTraits(.isImage)
+        .accessibilityLabel(loc("Vorschau von \(file.url.lastPathComponent)", "Preview of \(file.url.lastPathComponent)"))
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: file) {
+            picture = nil
+            let found = await Self.thumbnail(for: file, scale: displayScale)
+            if !Task.isCancelled { picture = found }
+        }
+    }
+
+    static func thumbnail(for file: InputFile, scale: CGFloat) async -> NSImage? {
+        // HTML kann Bilder aus dem Netz einbinden; das Erzeugen der Vorschau soll nie etwas nachladen.
+        guard file.type != .html else { return nil }
+        let request = QLThumbnailGenerator.Request(fileAt: file.url, size: CGSize(width: 1000, height: 1000), scale: scale,
+                                                   representationTypes: .thumbnail)
+        // Eingefügtes hat keine Endung, an der macOS den Typ erkennen könnte.
+        request.contentType = file.type
+        return await withCheckedContinuation { continuation in
+            QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { found, _ in
+                continuation.resume(returning: found?.nsImage)
+            }
+        }
+    }
+}
+
+/// Schwebende Leiste mit den Zielformaten. Ein Klick wandelt um und speichert.
+struct FormatBar: View {
+    let model: ConversionModel
+
+    var body: some View {
+        ToMeFloatingBar {
+            VStack(spacing: ToMeTokens.spacing) {
+                row(nil) { $0.category != .text }
+                // Bei der Textkodierung bleibt das Format gleich, deshalb eine eigene Zeile.
+                row(loc("Textkodierung ändern in:", "Change text encoding to:")) { $0.category == .text }
+            }
+            .disabled(model.isConverting)
+        }
+    }
+
+    @ViewBuilder private func row(_ title: String?, where belongs: (OutputFormat) -> Bool) -> some View {
+        let group = model.formats.enumerated().filter { belongs($0.element) }
+        if !group.isEmpty {
+            VStack(spacing: 4) {
+                if let title { Text(title).font(.caption).foregroundStyle(.secondary) }
+                HStack(spacing: ToMeTokens.spacing) {
+                    ForEach(group, id: \.element) { index, format in button(format, number: index + 1) }
+                }
+            }
+        }
+    }
+
+    private func button(_ format: OutputFormat, number: Int) -> some View {
+        let title = loc("In \(format.name) umwandeln", "Convert to \(format.name)")
+        return Button { model.convertOnce(to: format) } label: { Text(verbatim: format.name).frame(minWidth: 40) }
+            .buttonStyle(.bordered)
+            // Zuletzt benutzt: nur getönt, farbig gefüllt ist allein die Hauptaktion.
+            .tint(format == model.preferredFormat ? Color.accentColor : nil)
+            .keyboardShortcut(number <= 5 ? KeyboardShortcut(KeyEquivalent(Character("\(number)"))) : nil)
+            .help(number <= 5 ? "\(title) (⌘\(number))" : title)
+            .accessibilityLabel(title)
+    }
+}
+
+/// Linke Seite der Statusleiste: Fortschritt mit Abbrechen, danach das Ergebnis.
+struct DesignStatus: View {
+    let model: ConversionModel
+
+    var body: some View {
+        if model.isConverting {
+            ProgressView(value: model.progress).frame(width: 160)
+                .accessibilityLabel(loc("Fortschritt", "Progress"))
+            if model.isBatch {
+                Text(loc("\(model.finishedCount) von \(model.items.count)", "\(model.finishedCount) of \(model.items.count)"))
+                    .monospacedDigit()
+            }
+            Button(loc("Abbrechen", "Cancel")) { model.cancel() }
+                .controlSize(.small)
+                .keyboardShortcut(.cancelAction)
+                .help(loc("Umwandlung abbrechen (Esc)", "Cancel the conversion (Esc)"))
+        } else if model.showsSaved {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
+            Text(verbatim: model.saved.count == 1
+                 ? loc("Gespeichert: \(model.saved[0].lastPathComponent)", "Saved: \(model.saved[0].lastPathComponent)")
+                 : loc("\(model.saved.count) gespeichert", "\(model.saved.count) saved"))
+                .truncationMode(.middle)
+            Button(loc("Im Finder zeigen", "Show in Finder")) { model.showInFinder() }.controlSize(.small)
+        }
+        if let problems = model.problems {
+            Label { Text(verbatim: problems) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
+                .help(problems)
+        }
+    }
+}

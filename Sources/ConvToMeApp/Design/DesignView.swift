@@ -29,32 +29,56 @@ struct DesignView: View {
             // Platzhalter, bis die Liste der zuletzt verwendeten Dateien kommt.
             placeholder(loc("Zuletzt verwendet", "Recent"), loc("Noch keine Dateien", "No files yet")).listStyle(.sidebar)
         } canvas: {
-            // Mit geöffneten Dateien vorläufig die bisherige Oberfläche.
-            if model.items.isEmpty { emptyState } else { ContentView(model: model) }
+            ZStack { canvas }
+                .animation(ToMeTokens.fade, value: contentKind)
+                .overlay {
+                    if isDropTarget { Rectangle().strokeBorder(Color.accentColor, lineWidth: 4).transition(.opacity) }
+                }
+                .animation(ToMeTokens.fade, value: isDropTarget)
+                .contentShape(Rectangle())
+                .onDrop(of: FileDrop.types, isTargeted: $isDropTarget) { FileDrop.handle($0, model: model) }
         } inspector: {
-            placeholder(loc("Optionen", "Options"), loc("Noch in der Mitte des Fensters", "Still in the middle of the window"))
+            // Vorläufig alle Optionen untereinander.
+            ScrollView { FileOptions(model: model).disabled(model.isConverting).padding(16) }
         } status: {
-            EmptyView()
+            DesignStatus(model: model)
         } statusTools: {
             EmptyView()
         }
         .toolbar(id: shell.toolbarID) { toolbar }
+        .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil },
+                                                        set: { if !$0 { model.message = nil } })) {
+            Button("OK") {}
+        }
         // Beim Wechsel der Sprache alles neu aufbauen.
         .id(model.settings.language)
+    }
+
+    // MARK: Arbeitsfläche
+
+    private enum ContentKind { case empty, file, list }
+    private var contentKind: ContentKind { model.items.isEmpty ? .empty : model.isBatch ? .list : .file }
+
+    @ViewBuilder private var canvas: some View {
+        if model.isBatch {
+            BatchList(items: model.items)
+                .listStyle(.inset(alternatesRowBackgrounds: true))
+                .safeAreaInset(edge: .bottom, spacing: 0) { FormatBar(model: model) }
+                .transition(.opacity)
+        } else if let file = model.file {
+            FilePreview(file: file)
+                .safeAreaInset(edge: .bottom, spacing: 0) { FormatBar(model: model) }
+                .background(Color(nsColor: .underPageBackgroundColor))
+                .transition(.opacity)
+        } else {
+            emptyState.transition(.opacity)
+        }
     }
 
     private var emptyState: some View {
         ToMeEmptyState(icon: NSApp.applicationIconImage, name: AppIdentity.name, claim: AppIdentity.claim,
                        text: loc("Dateien hierher ziehen", "Drop files here"),
                        buttonTitle: loc("Datei wählen …", "Choose File…")) { model.showOpenPanel() }
-            .overlay { if isDropTarget { Rectangle().strokeBorder(Color.accentColor, lineWidth: 4) } }
-            .contentShape(Rectangle())
-            .onDrop(of: FileDrop.types, isTargeted: $isDropTarget) { FileDrop.handle($0, model: model) }
-            .onDisappear { isDropTarget = false }
-            .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil },
-                                                            set: { if !$0 { model.message = nil } })) {
-                Button("OK") {}
-            }
     }
 
     private func placeholder(_ title: String, _ text: String) -> some View {
@@ -100,8 +124,7 @@ struct DesignView: View {
     private var mainAction: some View {
         let format = model.mainFormat
         return Button(format.map { loc("In \($0.name) umwandeln", "Convert to \($0.name)") } ?? loc("Umwandeln", "Convert")) {
-            // Gehaltenes ↩ soll nicht eine Kopie nach der anderen anlegen.
-            if let format, NSApp.currentEvent.map({ $0.type != .keyDown || !$0.isARepeat }) ?? true { model.convert(to: format) }
+            if let format { model.convertOnce(to: format) }
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut(.return, modifiers: [])
@@ -120,6 +143,12 @@ struct DesignView: View {
 extension ConversionModel {
     /// Format der Hauptaktion: das zuletzt für diesen Dateityp benutzte, sonst das erste angebotene.
     var mainFormat: OutputFormat? { preferredFormat ?? formats.first }
+
+    /// Für Knöpfe mit Kürzel: Eine gehaltene Taste soll nicht eine Kopie nach der anderen anlegen.
+    func convertOnce(to format: OutputFormat) {
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+        convert(to: format)
+    }
 }
 
 /// Seitenleiste und Inspektor im Menü „Darstellung“. Ohne neues Design leer.

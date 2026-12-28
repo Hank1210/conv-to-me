@@ -26,6 +26,10 @@ enum SelfTest {
                     continue
                 }
                 await model.open([url])
+                if url.lastPathComponent.hasPrefix("vorschau"), let file = model.file {
+                    print("VORSCHAU \(await FilePreview.thumbnail(for: file, scale: 2) != nil)")
+                    continue
+                }
                 for format in model.formats {
                     model.convert(to: format)
                     await model.finish()
