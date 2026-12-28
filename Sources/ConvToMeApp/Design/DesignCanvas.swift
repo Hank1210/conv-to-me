@@ -105,21 +105,36 @@ struct DesignStatus: View {
                 .help(loc("Umwandlung abbrechen (Esc)", "Cancel the conversion (Esc)"))
         } else if model.showsSaved {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
-            Text(verbatim: model.saved.count == 1
-                 ? loc("Gespeichert: \(model.saved[0].lastPathComponent)", "Saved: \(model.saved[0].lastPathComponent)")
-                 : loc("\(model.saved.count) gespeichert", "\(model.saved.count) saved"))
-                .truncationMode(.middle)
-            Button(loc("Im Finder zeigen", "Show in Finder")) { model.showInFinder() }.controlSize(.small)
+            if model.saved.count == 1 {
+                let name = model.saved[0].lastPathComponent
+                Text(loc("Gespeichert: \(name)", "Saved: \(name)")).truncationMode(.middle)
+            } else {
+                Text(loc("\(model.saved.count) gespeichert", "\(model.saved.count) saved")).fixedSize()
+            }
+            // Kurz, wenn daneben noch ein Hinweis Platz braucht.
+            let title = loc("Im Finder zeigen", "Show in Finder")
+            Button(model.isBatch ? loc("Zeigen", "Show") : title) { model.showInFinder() }
+                .controlSize(.small)
+                .fixedSize()
+                .help(title)
+                .accessibilityLabel(title)
         } else {
             Label { Text(verbatim: destination.text).truncationMode(.middle) } icon: { Image(systemName: "folder") }
                 .help(destination.help)
         }
         if let problems = model.problems {
-            Label { Text(verbatim: problems) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
+            Label { Text(verbatim: shortProblems ?? problems) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
                 .help(problems)
                 // Bei wenig Platz kürzt sich der Speicherort oder Dateiname, nicht der Hinweis.
                 .layoutPriority(1)
         }
+    }
+
+    /// Neben dem Ergebnis ist im kleinsten Fenster kein Platz für beide Hinweise; die Aufschlüsselung steht im Tooltip.
+    private var shortProblems: String? {
+        guard model.isBatch, model.failedCount > 0, model.unsupportedCount > 0 else { return nil }
+        let count = model.failedCount + model.unsupportedCount
+        return loc("\(count) nicht umgewandelt", "\(count) not converted")
     }
 
     /// Wohin die nächste Kopie kommt. Eingefügtes landet immer im festen Ordner.

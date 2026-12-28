@@ -46,10 +46,12 @@ extension ConversionModel {
             : file?.url.lastPathComponent ?? loc("\(items.count) Dateien", "\(items.count) files")
     }
 
+    var failedCount: Int { items.count { if case .failed = $0.status { true } else { false } } }
+
     /// Fehlgeschlagene und nicht unterstützte Dateien. Bei einer einzelnen Datei steht der Fehler im Dialog.
     var problems: String? {
         var parts: [String] = []
-        let failed = items.count { if case .failed = $0.status { true } else { false } }
+        let failed = failedCount
         if isBatch, failed > 0 { parts.append(loc("\(failed) fehlgeschlagen", "\(failed) failed")) }
         if unsupportedCount > 0 {
             parts.append(loc("\(unsupportedCount) nicht unterstützt", "\(unsupportedCount) not supported"))

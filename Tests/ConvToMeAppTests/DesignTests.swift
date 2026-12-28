@@ -249,11 +249,34 @@ final class DesignTests: XCTestCase {
                 XCTAssertEqual(model.saved.count, files == 1 ? 1 : 11)
                 let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
                 try save(picture, "\(language.rawValue)-done-\(files)")
+                if model.isBatch { checkStatusBar(model) }
                 // Wie im aktiven Fenster, sonst zeichnet macOS die Tönung des zuletzt benutzten Formats nicht.
                 let bar = FormatBar(model: model).environment(\.controlActiveState, .key)
                 try save(await render(bar, .aqua, CGSize(width: 480, height: 140)), "bar-active")
                 for url in model.saved { try FileManager.default.removeItem(at: url) }
             }
+        }
+    }
+
+    /// Liste, in der eine Datei schon im Zielformat vorliegt, eine fehlt und eine nicht unterstützt wird.
+    func testRendersMixedList() async throws {
+        for language in AppLanguage.allCases {
+            let model = try await makeModel(language, files: 3)
+            model.convert(to: .jpeg)
+            await model.finish()
+            let photo = try XCTUnwrap(model.saved.first), others = model.saved.dropFirst()
+            let pictures = model.items.map(\.file.url), odd = folder.appendingPathComponent("Programm.xyz")
+            try Data([0, 1, 2]).write(to: odd)
+            await model.open([photo] + pictures + [odd])
+            try FileManager.default.removeItem(at: pictures[2])
+            model.convert(to: .jpeg)
+            await model.finish()
+            XCTAssertEqual(model.items[0].status, .skipped)
+            XCTAssertEqual(model.saved.count, 2)
+            let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
+            try save(picture, "\(language.rawValue)-mixed")
+            checkStatusBar(model)
+            for url in [photo] + others + model.saved { try FileManager.default.removeItem(at: url) }
         }
     }
 
@@ -378,12 +401,43 @@ final class DesignTests: XCTestCase {
         for language in AppLanguage.allCases {
             let settings = AppSettings(defaults: defaults)
             settings.language = language
-            let view = SettingsView(model: ConversionModel(defaults: defaults), settings: settings, shell: makeShell())
+            let shell = makeShell()
+            shell.usesNewDesign = false
+            let view = SettingsView(model: ConversionModel(defaults: defaults), settings: settings, shell: shell)
             try save(await render(view, .aqua, CGSize(width: 480, height: 672)), "\(language.rawValue)-settings")
         }
     }
 
+    /// Im neuen Design drei Reiter, jeder ohne Scrollen auf einem kleinen MacBook-Bildschirm.
+    func testRendersSettingsTabs() async throws {
+        for language in AppLanguage.allCases {
+            let settings = AppSettings(defaults: defaults)
+            settings.language = language
+            settings.location = .fixedFolder
+            settings.fixedFolder = folder.appendingPathComponent("Umgewandelte Dateien aus dem Urlaub am Meer im letzten Sommer")
+            for tab in SettingsView.Tab.allCases {
+                let view = SettingsView(model: ConversionModel(defaults: defaults), settings: settings, shell: makeShell(), tab: tab)
+                let name = "\(language.rawValue)-settings-\(tab)"
+                let host = NSHostingView(rootView: view)
+                host.frame.size = CGSize(width: 480, height: 700)
+                let height = host.fittingSize.height
+                XCTAssertGreaterThan(height, 100, name)
+                XCTAssertLessThanOrEqual(height, 700, name)
+                let picture = try await render(view, .aqua, CGSize(width: 480, height: 700))
+                try save(picture, name)
+            }
+        }
+    }
+
     // MARK: Hilfen
+
+    /// Die Statusleiste muss ungekürzt in die schmalste Arbeitsfläche passen, mit etwas Luft für größere Zahlen.
+    private func checkStatusBar(_ model: ConversionModel, line: UInt = #line) {
+        let bar = ToMeStatusBar(badge: DesignView.localBadge) { DesignStatus(model: model) } trailing: { EmptyView() }
+        let width = NSHostingView(rootView: bar.fixedSize()).fittingSize.width
+        XCTAssertGreaterThan(width, 200, line: line)
+        XCTAssertLessThanOrEqual(width, DesignView.minimumCanvasWidth - 20, "\(Localization.current)", line: line)
+    }
 
     /// Jedes Testfenster braucht eine eigene Toolbar-Kennung, siehe `toolbarID`.
     private func makeShell(recents: ToMeRecents? = nil) -> ToMeShellState {

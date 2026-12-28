@@ -139,7 +139,8 @@ struct DesignView: View {
         .disabled(format == nil || model.isConverting)
     }
 
-    private var badge: ToMeBadge {
+    private var badge: ToMeBadge { Self.localBadge }
+    static var localBadge: ToMeBadge {
         ToMeBadge(title: loc("Lokal", "Local"), symbol: "lock",
                   help: loc("Alles bleibt auf diesem Mac; die App hat keinen Netzwerkzugriff.",
                             "Everything stays on this Mac; the app has no network access."))
