@@ -6,7 +6,7 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 
 ## [Unreleased]
 
-## [1.1.0] - Preview
+## [1.1.0] - 2026-12-29
 
 ### Added
 
