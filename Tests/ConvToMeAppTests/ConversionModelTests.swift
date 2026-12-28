@@ -426,6 +426,21 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertEqual(outcome, .init())
     }
 
+    /// Nur ein Start für einen Dienst verbirgt das Fenster, nicht der Start nach einem unerwarteten Ende.
+    func testRecognizesServiceLaunch() {
+        func launch(_ reason: Int?) -> NSAppleEventDescriptor {
+            let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication),
+                                               targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+                                               transactionID: AETransactionID(kAnyTransactionID))
+            if let reason { event.setParam(.init(enumCode: OSType(reason)), forKeyword: AEKeyword(keyAEPropData)) }
+            return event
+        }
+        XCTAssertTrue(AppDelegate.isServiceLaunch(launch(Int(keyAELaunchedAsServiceItem))))
+        XCTAssertFalse(AppDelegate.isServiceLaunch(launch(Int(keyAELaunchedAsLogInItem))))
+        XCTAssertFalse(AppDelegate.isServiceLaunch(launch(nil)))
+        XCTAssertFalse(AppDelegate.isServiceLaunch(nil))
+    }
+
     /// Jeder Eintrag im Menü muss eine Methode und ein Format haben, das für alle seine Dateitypen geht.
     func testInfoPlistServicesFitTheCode() throws {
         let entries = try XCTUnwrap(infoPlist()["NSServices"] as? [[String: Any]])
