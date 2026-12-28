@@ -149,7 +149,7 @@ struct DesignView: View {
 
 extension ConversionModel {
     /// Format der Hauptaktion: das zuletzt für diesen Dateityp benutzte, sonst das erste angebotene.
-    var mainFormat: OutputFormat? { preferredFormat ?? formats.first }
+    var mainFormat: OutputFormat? { selectedFormat ?? formats.first }
 
     /// Aus „Zuletzt verwendet“. Die Liste kann eine Datei noch nennen, die es nicht mehr gibt.
     func openRecent(_ url: URL) async {

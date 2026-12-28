@@ -15,6 +15,7 @@ All notable user-facing changes to Conv to me are documented here. The format fo
   design, turn off "New design" in the settings (⌘,).
 - In the new design, the button in the toolbar (↩) converts to the format you used last for this kind of file, and "Start
   Over" (⌘N) closes the open files. The toolbar can be customized with View → Customize Toolbar.
+- In the new design, the format you choose turns white and stays white until you choose another one.
 - Recent files in the sidebar of the new design. The list is kept by macOS; "Clear List" empties it. Only files opened
   one at a time are added.
 - Choose German or English in the settings, independent of the language of your Mac. The menu bar follows after a restart

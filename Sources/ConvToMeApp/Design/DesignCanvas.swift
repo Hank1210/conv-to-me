@@ -77,13 +77,26 @@ struct FormatBar: View {
 
     private func button(_ format: OutputFormat, number: Int) -> some View {
         let title = loc("In \(format.name) umwandeln", "Convert to \(format.name)")
+        let isSelected = format == model.selectedFormat
         return Button { model.convertOnce(to: format) } label: { Text(verbatim: format.name).frame(minWidth: 40) }
             .buttonStyle(.bordered)
-            // Zuletzt benutzt: nur getönt, farbig gefüllt ist allein die Hauptaktion.
-            .tint(format == model.preferredFormat ? Color.accentColor : nil)
+            .buttonBorderShape(.capsule)
+            // Eigene Fläche statt `tint`: Sie bleibt auch beim Umwandeln und in einem inaktiven Fenster weiß.
+            .overlay {
+                if isSelected {
+                    ZStack {
+                        Capsule().fill(Color(white: 0.6))
+                        Capsule().fill(.white).padding(1)
+                        Text(verbatim: format.name).foregroundStyle(.black)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
             .keyboardShortcut(number <= 5 ? KeyboardShortcut(KeyEquivalent(Character("\(number)"))) : nil)
             .help(number <= 5 ? "\(title) (⌘\(number))" : title)
             .accessibilityLabel(title)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

@@ -89,6 +89,11 @@ final class ConversionModel {
         return formats.first { $0.id == id }
     }
 
+    /// Für die geöffneten Dateien angeklicktes Format. Bleibt auch nach einem Fehler oder Abbruch gewählt.
+    private var chosenFormat: OutputFormat?
+    /// Das gewählte Format, vor dem ersten Klick das zuletzt für diesen Typ benutzte.
+    var selectedFormat: OutputFormat? { chosenFormat ?? preferredFormat }
+
     // MARK: Laden
 
     /// Mit `format` zählen nur Dateien, die sich so umwandeln lassen oder schon so vorliegen.
@@ -181,6 +186,7 @@ final class ConversionModel {
         unsupportedCount = Set(urls.map(\.standardizedFileURL)).count - found.count
         self.formats = formats
         lastRecipe = nil
+        chosenFormat = nil
         showsSaved = false
     }
 
@@ -194,6 +200,7 @@ final class ConversionModel {
         formats = []
         unsupportedCount = 0
         lastRecipe = nil
+        chosenFormat = nil
         showsSaved = false
     }
 
@@ -211,6 +218,7 @@ final class ConversionModel {
     func convert(to format: OutputFormat) {
         guard !isConverting, !items.isEmpty else { return }
         isConverting = true
+        chosenFormat = format
         progress = 0
         showsSaved = false
         task = Task {

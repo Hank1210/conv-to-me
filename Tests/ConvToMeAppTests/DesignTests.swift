@@ -250,9 +250,6 @@ final class DesignTests: XCTestCase {
                 let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
                 try save(picture, "\(language.rawValue)-done-\(files)")
                 if model.isBatch { checkStatusBar(model) }
-                // Wie im aktiven Fenster, sonst zeichnet macOS die Tönung des zuletzt benutzten Formats nicht.
-                let bar = FormatBar(model: model).environment(\.controlActiveState, .key)
-                try save(await render(bar, .aqua, CGSize(width: 480, height: 140)), "bar-active")
                 for url in model.saved { try FileManager.default.removeItem(at: url) }
             }
         }
@@ -384,6 +381,41 @@ final class DesignTests: XCTestCase {
         model.convert(to: .tiff)
         await model.finish()
         XCTAssertEqual(model.mainFormat, .tiff)
+    }
+
+    /// Das gewählte Format ist ab dem Klick weiß und bleibt es während der Umwandlung, danach und nach einem Fehler.
+    func testChosenFormatStaysSelected() async throws {
+        let table = folder.appendingPathComponent("Liste.json")
+        try Data(#"[{"Ort": "Meer"}]"#.utf8).write(to: table)
+        let model = try await makeModel(.de, files: 0)
+        await model.open([table])
+        XCTAssertNil(model.selectedFormat)
+        let size = CGSize(width: 480, height: 140)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            try save(await render(FormatBar(model: model), appearance, size), "bar-\(appearance == .aqua ? "light" : "dark")")
+        }
+        model.convert(to: .csv)
+        XCTAssertEqual(model.selectedFormat, .csv)
+        await model.finish()
+        XCTAssertEqual(model.selectedFormat, .csv)
+        XCTAssertEqual(model.mainFormat, .csv)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            try save(await render(FormatBar(model: model), appearance, size), "bar-\(appearance == .aqua ? "light" : "dark")-csv")
+            try save(await render(FormatBar(model: model).disabled(true), appearance, size),
+                     "bar-\(appearance == .aqua ? "light" : "dark")-csv-busy")
+        }
+
+        try Data("kaputt".utf8).write(to: table)
+        model.convert(to: try XCTUnwrap(model.formats.first { $0 != .csv }))
+        await model.finish()
+        XCTAssertNotNil(model.message)
+        XCTAssertNotEqual(model.selectedFormat, .csv)
+        // Eine neu geöffnete Datei beginnt wieder mit dem zuletzt erfolgreichen Format.
+        try Data(#"[{"Ort": "Meer"}]"#.utf8).write(to: table)
+        await model.open([table])
+        XCTAssertEqual(model.selectedFormat, .csv)
+        model.startOver()
+        XCTAssertNil(model.selectedFormat)
     }
 
     /// Sprache und Design wechseln im offenen Fenster; die Toolbar wird dabei neu aufgebaut.
