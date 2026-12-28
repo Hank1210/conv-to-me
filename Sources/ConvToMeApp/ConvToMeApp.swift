@@ -4,6 +4,8 @@ import SwiftUI
 /// Feste Kennungen der App. Der Bundle-Identifier steht in Support/ConvToMe-Info.plist.
 enum AppIdentity {
     static let name = "Conv to me"
+    /// In jeder Sprache englisch, wie bei den Schwester-Apps.
+    static let claim = "Drop. Convert. Done."
     /// Alle verfügbaren Backends; neue werden nur hier eingetragen.
     static let registry: ConverterRegistry = {
         var registry = ConverterRegistry([ImageIOConverter(), DocumentConverter(), MarkdownConverter(), DataConverter(),
@@ -36,7 +38,7 @@ struct ConvToMeApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button(loc("Über \(AppIdentity.name)", "About \(AppIdentity.name)")) { delegate.showAbout() }
             }
-            CommandGroup(replacing: .newItem) { FileCommands(model: delegate.model) }
+            CommandGroup(replacing: .newItem) { FileCommands(model: delegate.model, shell: delegate.shell) }
             CommandGroup(replacing: .pasteboard) {
                 Button(loc("Einfügen", "Paste")) { Task { await delegate.model.paste() } }.keyboardShortcut("v")
             }
@@ -51,8 +53,14 @@ struct ConvToMeApp: App {
 
 private struct FileCommands: View {
     let model: ConversionModel
+    let shell: ToMeShellState
 
     var body: some View {
+        if shell.usesNewDesign {
+            Button(loc("Neu beginnen", "Start Over")) { model.startOver() }
+                .keyboardShortcut("n")
+                .disabled(!model.canStartOver)
+        }
         Button(loc("Öffnen …", "Open…")) { model.showOpenPanel() }
             .keyboardShortcut("o")
             .disabled(model.isConverting)

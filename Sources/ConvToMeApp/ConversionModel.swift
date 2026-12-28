@@ -176,12 +176,32 @@ final class ConversionModel {
                           "These files have no target format in common. Open files of one kind only, for example only images.")
             return
         }
-        if let old = file, old.isPasted { try? FileManager.default.removeItem(at: old.url.deletingLastPathComponent()) }
+        removePastedFile()
         items = found.enumerated().map { ConversionItem(id: $0.offset, file: $0.element) }
         unsupportedCount = Set(urls.map(\.standardizedFileURL)).count - found.count
         self.formats = formats
         lastRecipe = nil
         showsSaved = false
+    }
+
+    /// Schließt die geöffneten Dateien. An den Dateien und fertigen Kopien ändert sich nichts.
+    func startOver() {
+        guard canStartOver else { return }
+        // Eine Datei, die noch geladen wird, soll danach nicht doch noch erscheinen.
+        generation += 1
+        removePastedFile()
+        items = []
+        formats = []
+        unsupportedCount = 0
+        lastRecipe = nil
+        showsSaved = false
+    }
+
+    var canStartOver: Bool { !items.isEmpty && !isConverting }
+
+    /// Eingefügtes liegt als Datei im temporären Ordner der App.
+    private func removePastedFile() {
+        if let file, file.isPasted { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
     }
 
     // MARK: Umwandeln

@@ -1,4 +1,5 @@
 import AppKit
+import ConvertEngine
 import SwiftUI
 import XCTest
 @testable import ConvToMeApp
@@ -100,6 +101,53 @@ final class DesignTests: XCTestCase {
             }
             try save(picture, "smallest-\(files)")
         }
+    }
+
+    /// Im kleinsten Fenster darf nichts ins Überlaufmenü rutschen, auch beim längsten Format und einem langen Dateinamen.
+    func testToolbarFitsSmallestWindow() async throws {
+        let file = folder.appendingPathComponent("Ein sehr langer Dateiname von der Reise ans Meer im letzten Sommer.mov")
+        try Data([0, 0, 0, 20] + Array("ftypqt  ".utf8) + [0, 0, 0, 0] + Array("qt  ".utf8)).write(to: file)
+        for language in AppLanguage.allCases {
+            for showsInspector in [false, true] {
+                let model = try await makeModel(language, files: 0)
+                await model.open([file])
+                XCTAssertEqual(model.mainFormat, .h264)
+                let shell = makeShell()
+                shell.showsInspector = showsInspector
+                let name = "\(language.rawValue)-toolbar-\(showsInspector ? "inspector" : "plain")"
+                let picture = try render(MainView(model: model, shell: shell), .aqua, DesignView.minimumSize) { window in
+                    let toolbar = try XCTUnwrap(window.toolbar)
+                    XCTAssertTrue(toolbar.allowsUserCustomization)
+                    let ids = toolbar.items.map(\.itemIdentifier.rawValue)
+                    for id in ["startOver", "open", "showInFinder", "inspector", "main"] { XCTAssertTrue(ids.contains(id), "\(id) fehlt in \(ids)") }
+                    let hidden = toolbar.items.filter { $0.view != nil && toolbar.visibleItems?.contains($0) != true }
+                    XCTAssertEqual(hidden.map(\.label), [], name)
+                    XCTAssertEqual(window.title, file.lastPathComponent)
+                    XCTAssertEqual(window.subtitle, model.kindAndSize)
+                }
+                try save(picture, name)
+            }
+        }
+    }
+
+    /// ↩ wandelt in das erste Format um und danach in das zuletzt benutzte.
+    func testReturnConvertsToTheLastFormat() async throws {
+        let model = try await makeModel(.de, files: 1)
+        XCTAssertEqual(model.mainFormat, .jpeg)
+        _ = try render(MainView(model: model, shell: makeShell()), .aqua, DesignView.defaultSize) { window in
+            let number = window.windowNumber
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: number,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+            let isHandled = window.performKeyEquivalent(with: event)
+            XCTAssertTrue(isHandled)
+            XCTAssertTrue(model.isConverting)
+        }
+        await model.finish()
+        XCTAssertEqual(model.saved.map(\.lastPathComponent), ["Urlaub am Meer 1.jpg"])
+        model.convert(to: .tiff)
+        await model.finish()
+        XCTAssertEqual(model.mainFormat, .tiff)
     }
 
     /// Sprache und Design wechseln im offenen Fenster; die Toolbar wird dabei neu aufgebaut.

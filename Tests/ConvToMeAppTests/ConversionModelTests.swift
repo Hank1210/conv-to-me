@@ -426,6 +426,30 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertEqual(outcome, .init())
     }
 
+    func testStartOverClosesTheFileAndKeepsEverythingOnDisk() async throws {
+        let source = try makeImage(), before = try Data(contentsOf: source)
+        let model = makeModel()
+        XCTAssertFalse(model.canStartOver)
+        await model.open([source])
+        model.convert(to: .jpeg)
+        model.startOver()
+        XCTAssertEqual(model.items.count, 1, "Während der Umwandlung bleibt die Datei offen")
+        await model.finish()
+
+        model.startOver()
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.formats.isEmpty)
+        XCTAssertFalse(model.showsSaved)
+        XCTAssertEqual(try Data(contentsOf: source), before)
+        XCTAssertEqual(try names(in: folder), ["foto.jpg", "foto.png"])
+
+        await model.open(imageData: imageData())
+        let pasted = try XCTUnwrap(model.file?.url)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pasted.path))
+        model.startOver()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pasted.path), "Die Arbeitskopie der Zwischenablage wird gelöscht")
+    }
+
     /// Nur ein Start für einen Dienst verbirgt das Fenster, nicht der Start nach einem unerwarteten Ende.
     func testRecognizesServiceLaunch() {
         func launch(_ reason: Int?) -> NSAppleEventDescriptor {

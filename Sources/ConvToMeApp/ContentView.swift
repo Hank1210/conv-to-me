@@ -45,6 +45,13 @@ extension ConversionModel {
         items.isEmpty ? AppIdentity.name
             : file?.url.lastPathComponent ?? loc("\(items.count) Dateien", "\(items.count) files")
     }
+
+    /// Art und Größe, bei mehreren Dateien nur die Größe.
+    var kindAndSize: String {
+        guard !items.isEmpty else { return "" }
+        let size = ByteCountFormatter.string(fromByteCount: items.reduce(0) { $0 + Int64($1.file.bytes) }, countStyle: .file)
+        return [file?.type.localizedDescription, size].compactMap(\.self).joined(separator: " · ")
+    }
 }
 
 /// Großes Ablagefeld, solange nichts geöffnet ist.
@@ -156,9 +163,7 @@ private struct FileView: View {
     }
 
     private var details: String {
-        let bytes = model.items.reduce(0) { $0 + Int64($1.file.bytes) }
-        var parts = [ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)]
-        if let kind = model.file?.type.localizedDescription { parts.insert(kind, at: 0) }
+        var parts = [model.kindAndSize]
         let failed = model.items.count { if case .failed = $0.status { true } else { false } }
         if model.isBatch, failed > 0 { parts.append(loc("\(failed) fehlgeschlagen", "\(failed) failed")) }
         if model.unsupportedCount > 0 {
