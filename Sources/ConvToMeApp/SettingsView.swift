@@ -20,8 +20,7 @@ struct SettingsView: View {
             }
             Section(loc("Speicherort", "Save location")) {
                 Picker(loc("Kopien speichern:", "Save copies:"), selection: $settings.location) {
-                    Text(loc("Neben dem Original", "Next to the original")).tag(SaveLocation.besideOriginal)
-                    Text(loc("In einem festen Ordner", "In a fixed folder")).tag(SaveLocation.fixedFolder)
+                    LocationChoices()
                 }
                 LabeledContent(loc("Fester Ordner:", "Fixed folder:")) {
                     HStack {

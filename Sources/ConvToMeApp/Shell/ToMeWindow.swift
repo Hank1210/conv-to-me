@@ -9,6 +9,7 @@ struct ToMeWindow<Sidebar: View, Canvas: View, Inspector: View, Status: View, St
     let badge: ToMeBadge
     /// Kleine Werkzeuge kommen mit weniger Platz aus als die Vorgabe der Familie.
     var minimumSize = ToMeTokens.minimumWindow
+    var minimumCanvasWidth = ToMeTokens.minimumCanvasWidth
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let canvas: Canvas
     @ViewBuilder let inspector: Inspector
@@ -16,27 +17,31 @@ struct ToMeWindow<Sidebar: View, Canvas: View, Inspector: View, Status: View, St
     @ViewBuilder let statusTools: StatusTools
 
     var body: some View {
-        NavigationSplitView(columnVisibility: sidebarVisibility) {
-            sidebar
-                .navigationSplitViewColumnWidth(min: ToMeTokens.sidebarWidth.lowerBound,
-                                                ideal: ToMeTokens.idealSidebarWidth,
-                                                max: ToMeTokens.sidebarWidth.upperBound)
-        } detail: {
-            VStack(spacing: 0) {
-                canvas.frame(maxWidth: .infinity, maxHeight: .infinity)
-                ToMeStatusBar(badge: badge) { status } trailing: { statusTools }
-            }
-            .frame(minWidth: ToMeTokens.minimumCanvasWidth)
-            .navigationTitle(title)
-            .navigationSubtitle(Text(verbatim: subtitle))
-            .inspector(isPresented: $state.showsInspector) {
-                inspector
-                    .inspectorColumnWidth(min: ToMeTokens.inspectorWidth.lowerBound,
-                                          ideal: ToMeTokens.idealInspectorWidth,
-                                          max: ToMeTokens.inspectorWidth.upperBound)
+        // Kein `.frame(minWidth:)` um die Spalten: macOS macht sie beim Verkleinern nicht schmaler, das Fenster würde links
+        // und rechts abgeschnitten. So gilt die größere Breite aus `minimumSize` und dem, was die Spalten gerade brauchen.
+        ZStack {
+            Color.clear.frame(minWidth: minimumSize.width, minHeight: minimumSize.height)
+            NavigationSplitView(columnVisibility: sidebarVisibility) {
+                sidebar
+                    .navigationSplitViewColumnWidth(min: ToMeTokens.sidebarWidth.lowerBound,
+                                                    ideal: ToMeTokens.idealSidebarWidth,
+                                                    max: ToMeTokens.sidebarWidth.upperBound)
+            } detail: {
+                VStack(spacing: 0) {
+                    canvas.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ToMeStatusBar(badge: badge) { status } trailing: { statusTools }
+                }
+                .frame(minWidth: minimumCanvasWidth)
+                .navigationTitle(title)
+                .navigationSubtitle(Text(verbatim: subtitle))
+                .inspector(isPresented: $state.showsInspector) {
+                    inspector
+                        .inspectorColumnWidth(min: ToMeTokens.inspectorWidth.lowerBound,
+                                              ideal: ToMeTokens.idealInspectorWidth,
+                                              max: ToMeTokens.inspectorWidth.upperBound)
+                }
             }
         }
-        .frame(minWidth: minimumSize.width, minHeight: minimumSize.height)
     }
 
     private var sidebarVisibility: Binding<NavigationSplitViewVisibility> {

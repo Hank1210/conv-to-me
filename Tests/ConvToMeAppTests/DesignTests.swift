@@ -98,23 +98,59 @@ final class DesignTests: XCTestCase {
             let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize) { window in
                 // Ohne Titel- und Symbolleiste, wie bei der bisherigen Oberfläche.
                 XCTAssertEqual(window.contentLayoutRect.size, DesignView.minimumSize)
+                XCTAssertEqual(Self.splitView(in: window.contentView)?.frame.width, DesignView.minimumSize.width)
             }
             try save(picture, "smallest-\(files)")
         }
     }
 
+    /// Auch mit breit gezogenen Spalten darf das Fenster nie schmaler werden als sein Inhalt.
+    func testColumnsAreNeverCutOff() async throws {
+        let model = try await makeModel(.de, files: 1)
+        let shell = makeShell()
+        _ = try await render(MainView(model: model, shell: shell), .aqua, CGSize(width: 1300, height: 700)) { window in
+            @MainActor func check(_ step: String, minimum: CGFloat?) throws {
+                window.setFrame(CGRect(origin: .zero, size: DesignView.minimumSize), display: true)
+                settle(0.6)
+                let split = try XCTUnwrap(Self.splitView(in: window.contentView), step)
+                XCTAssertEqual(split.convert(split.bounds, to: nil).minX, 0, step)
+                XCTAssertEqual(split.frame.width, window.frame.width, step)
+                if let minimum { XCTAssertEqual(window.frame.width, minimum, step) }
+            }
+            try check("übliche Breiten", minimum: DesignView.minimumSize.width)
+            window.setFrame(CGRect(x: 0, y: 0, width: 1300, height: 700), display: true)
+            settle(0.3)
+            let outer = try XCTUnwrap(Self.splitView(in: window.contentView))
+            outer.setPosition(ToMeTokens.sidebarWidth.upperBound, ofDividerAt: 0)
+            settle(0.3)
+            try check("breite Seitenleiste", minimum: 320 + 440 + 280)
+            shell.showsSidebar = false
+            settle(0.6)
+            try check("ohne Seitenleiste", minimum: DesignView.minimumSize.width)
+            shell.showsSidebar = true
+            settle(0.6)
+            try check("wieder mit Seitenleiste", minimum: 320 + 440 + 280)
+            shell.showsInspector = false
+            settle(0.6)
+            // Hier behält macOS die größere Mindestbreite; abgeschnitten wird trotzdem nichts.
+            try check("ohne Inspektor", minimum: nil)
+        }
+    }
+
     /// Im kleinsten Fenster darf nichts ins Überlaufmenü rutschen, auch beim längsten Format und einem langen Dateinamen.
     func testToolbarFitsSmallestWindow() async throws {
-        let file = folder.appendingPathComponent("Ein sehr langer Dateiname von der Reise ans Meer im letzten Sommer.mov")
-        try Data([0, 0, 0, 20] + Array("ftypqt  ".utf8) + [0, 0, 0, 0] + Array("qt  ".utf8)).write(to: file)
+        let name = "Ein sehr langer Dateiname von der Reise ans Meer im letzten Sommer"
+        let movie = folder.appendingPathComponent(name + ".mov"), text = folder.appendingPathComponent(name + ".txt")
+        try Data([0, 0, 0, 20] + Array("ftypqt  ".utf8) + [0, 0, 0, 0] + Array("qt  ".utf8)).write(to: movie)
+        try Data("Grüße vom Meer".utf8).write(to: text)
         for language in AppLanguage.allCases {
-            for showsInspector in [false, true] {
+            for (file, showsInspector) in [(movie, false), (movie, true), (text, true)] {
                 let model = try await makeModel(language, files: 0)
                 await model.open([file])
-                XCTAssertEqual(model.mainFormat, .h264)
+                if file == movie { XCTAssertEqual(model.mainFormat, .h264) }
                 let shell = makeShell()
                 shell.showsInspector = showsInspector
-                let name = "\(language.rawValue)-toolbar-\(showsInspector ? "inspector" : "plain")"
+                let name = "\(language.rawValue)-toolbar-\(file.pathExtension)-\(showsInspector ? "inspector" : "plain")"
                 let picture = try await render(MainView(model: model, shell: shell), .aqua, DesignView.minimumSize) { window in
                     let toolbar = try XCTUnwrap(window.toolbar)
                     XCTAssertTrue(toolbar.allowsUserCustomization)
@@ -130,6 +166,44 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    /// Jede Dateiart mit ihren Abschnitten, in der schmalsten Spalte. Nichts darf breiter sein als die Spalte.
+    func testInspectorFitsNarrowestColumn() async throws {
+        let mov = Data([0, 0, 0, 20] + Array("ftypqt  ".utf8) + [0, 0, 0, 0] + Array("qt  ".utf8))
+        let samples: [(name: String, data: Data)] = [
+            ("film.mov", mov), ("notiz.md", Data("# Titel".utf8)), ("notiz.txt", Data("Grüße".utf8)),
+            ("preise.csv", Data("a;b\n1;2\n".utf8)), ("liste.json", Data(#"[{"a":1}]"#.utf8)),
+        ]
+        let size = CGSize(width: ToMeTokens.inspectorWidth.lowerBound, height: 620)
+        for language in AppLanguage.allCases {
+            let model = try await makeModel(language, files: 1)
+            model.settings.location = .fixedFolder
+            model.settings.fixedFolder = folder.appendingPathComponent("Umgewandelte Dateien aus dem Urlaub")
+            func check(_ name: String) async throws {
+                let view = DesignInspector(model: model, settings: model.settings)
+                let picture = try await render(view, .aqua, size) { window in
+                    let scroll = try XCTUnwrap(Self.scrollView(in: window.contentView), name)
+                    let content = try XCTUnwrap(scroll.documentView)
+                    XCTAssertLessThanOrEqual(content.frame.width, scroll.contentSize.width, name)
+                    XCTAssertEqual(window.contentLayoutRect.width, size.width, name)
+                }
+                try save(picture, "\(language.rawValue)-inspector-\(name)")
+            }
+            try await check("png")
+            for sample in samples {
+                let url = folder.appendingPathComponent(sample.name)
+                try sample.data.write(to: url)
+                await model.open([url])
+                XCTAssertEqual(model.file?.url, url, sample.name)
+                try await check(url.pathExtension)
+            }
+            await model.open(imageData: try Data(contentsOf: folder.appendingPathComponent("Urlaub am Meer 1.png")))
+            XCTAssertEqual(model.file?.isPasted, true)
+            try await check("pasted")
+            model.startOver()
+            try await check("empty")
+        }
+    }
+
     /// Fünf Formate und vier Kodierungen, mehr bietet keine Datei an. Die Leiste muss in die schmalste Arbeitsfläche passen.
     func testFormatBarFitsSmallestCanvas() async throws {
         let file = folder.appendingPathComponent("Notiz.txt")
@@ -139,7 +213,7 @@ final class DesignTests: XCTestCase {
             await model.open([file])
             XCTAssertEqual(model.formats.count, 9)
             let bar = NSHostingView(rootView: FormatBar(model: model)).fittingSize
-            XCTAssertLessThanOrEqual(bar.width, ToMeTokens.minimumCanvasWidth - 16, "\(language)")
+            XCTAssertLessThanOrEqual(bar.width, DesignView.minimumCanvasWidth - 16, "\(language)")
             let picture = try await render(MainView(model: model, shell: makeShell()), .aqua, DesignView.minimumSize)
             try save(picture, "\(language.rawValue)-text")
         }
@@ -274,6 +348,11 @@ final class DesignTests: XCTestCase {
     private static func splitView(in view: NSView?) -> NSSplitView? {
         guard let view else { return nil }
         return view as? NSSplitView ?? view.subviews.lazy.compactMap { splitView(in: $0) }.first
+    }
+
+    private static func scrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        return view as? NSScrollView ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
     }
 
     private func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }

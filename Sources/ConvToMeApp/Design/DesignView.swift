@@ -18,6 +18,7 @@ struct MainView: View {
 /// Neues Design: füllt das gemeinsame Fenster-Gerüst mit den Inhalten von Conv to me.
 struct DesignView: View {
     static let minimumSize = CGSize(width: 920, height: 560)
+    static let minimumCanvasWidth: CGFloat = 440
     static let defaultSize = CGSize(width: 1100, height: 700)
 
     @Bindable var model: ConversionModel
@@ -25,7 +26,8 @@ struct DesignView: View {
     @State private var isDropTarget = false
 
     var body: some View {
-        ToMeWindow(state: shell, title: model.title, subtitle: model.kindAndSize, badge: badge, minimumSize: Self.minimumSize) {
+        ToMeWindow(state: shell, title: model.title, subtitle: model.kindAndSize, badge: badge, minimumSize: Self.minimumSize,
+                   minimumCanvasWidth: Self.minimumCanvasWidth) {
             // Platzhalter, bis die Liste der zuletzt verwendeten Dateien kommt.
             placeholder(loc("Zuletzt verwendet", "Recent"), loc("Noch keine Dateien", "No files yet")).listStyle(.sidebar)
         } canvas: {
@@ -38,8 +40,7 @@ struct DesignView: View {
                 .contentShape(Rectangle())
                 .onDrop(of: FileDrop.types, isTargeted: $isDropTarget) { FileDrop.handle($0, model: model) }
         } inspector: {
-            // Vorläufig alle Optionen untereinander.
-            ScrollView { FileOptions(model: model).disabled(model.isConverting).padding(16) }
+            DesignInspector(model: model, settings: model.settings)
         } status: {
             DesignStatus(model: model)
         } statusTools: {

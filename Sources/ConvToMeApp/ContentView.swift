@@ -273,9 +273,7 @@ struct VideoOptions: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker(loc("Auflösung:", "Resolution:"), selection: $settings.options.videoResolution) {
-                Text(loc("Wie Original", "Same as original")).tag(ConversionOptions.VideoResolution.original)
-                Text(loc("Höchstens 1080p", "Up to 1080p")).tag(ConversionOptions.VideoResolution.p1080)
-                Text(loc("Höchstens 720p", "Up to 720p")).tag(ConversionOptions.VideoResolution.p720)
+                ResolutionChoices()
             }
             .fixedSize()
             Toggle(loc("Aufnahmeort, Gerät und Titel entfernen", "Remove location, device and title"),
@@ -289,7 +287,7 @@ struct AudioOptions: View {
 
     var body: some View {
         Picker(loc("Tonqualität (M4A):", "Audio quality (M4A):"), selection: $settings.options.aacBitrate) {
-            ForEach([128, 192, 256], id: \.self) { Text(verbatim: "\($0) kbit/s").tag($0) }
+            BitrateChoices()
         }
         .fixedSize()
     }
@@ -300,8 +298,7 @@ struct DocumentOptions: View {
 
     var body: some View {
         Picker(loc("Seitenformat:", "Page size:"), selection: $settings.options.pageSize) {
-            Text(verbatim: "A4").tag(ConversionOptions.PageSize.a4)
-            Text(verbatim: "US Letter").tag(ConversionOptions.PageSize.letter)
+            PageSizeChoices()
         }
         .fixedSize()
     }
@@ -340,9 +337,7 @@ struct TextOptions: View {
     var body: some View {
         Picker(loc("Zeilenenden (Textkodierung):", "Line endings (text encoding):"),
                selection: $settings.options.lineEnding) {
-            Text(loc("Unverändert", "Unchanged")).tag(ConversionOptions.LineEnding.keep)
-            Text(verbatim: "LF (Mac, Linux)").tag(ConversionOptions.LineEnding.lf)
-            Text(verbatim: "CRLF (Windows)").tag(ConversionOptions.LineEnding.crlf)
+            LineEndingChoices()
         }
         .fixedSize()
     }
