@@ -51,7 +51,7 @@ struct SettingsView: View {
             Text(loc("Fenster wechseln sofort, die Menüleiste nach einem Neustart der App.",
                      "Windows change right away, the menu bar after you restart the app."))
                 .font(.callout).foregroundStyle(.secondary)
-            Toggle(loc("Neues Design (Vorschau)", "New design (preview)"), isOn: $shell.usesNewDesign)
+            Toggle(loc("Neues Design", "New design"), isOn: $shell.usesNewDesign)
         }
     }
 

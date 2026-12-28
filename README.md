@@ -57,10 +57,13 @@ If the entries are missing, turn them on in System Settings → Keyboard → Key
 
 - **Nothing is overwritten.** If a name is taken, the copy gets a number, for example `photo-1.jpg`.
 
-### New design (preview)
+### The window
 
-Version 1.1.0 contains a preview of a new window design: recent files on the left, a preview of your file in the middle,
-the options on the right. It is turned off by default. To try it, turn on "New design (preview)" in the settings (⌘,).
+- **One window.** Recent files on the left, your file in the middle, the options on the right. Both sides can be hidden.
+
+- **Your toolbar.** Choose View → Customize Toolbar to move or remove buttons.
+
+- **Previous design.** If you prefer the old window, turn off "New design" in the settings (⌘,).
 
 ### Languages
 
@@ -125,8 +128,7 @@ There is no automatic updater. New versions are published on GitHub Releases; ch
 
 - **What is stored.** The app keeps your settings and the folders you allowed. It writes no log. Temporary files are
   deleted after each conversion. Notifications of finished Finder conversions contain the names and paths of the
-  copies. If you use the new design, macOS keeps the list of recently opened files for the app; "Clear List" in the
-  sidebar empties it.
+  copies. macOS keeps the list of recently opened files for the app; "Clear List" in the sidebar empties it.
 
 ## Building from source
 

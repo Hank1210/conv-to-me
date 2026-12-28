@@ -10,9 +10,9 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 
 ### Added
 
-- Preview of a new window design, turned off by default: recent files in a sidebar, a preview of the file or the list of
-  files in the middle, the options in an inspector on the right, and a status bar that shows the result. To try it, turn
-  on "New design (preview)" in the settings (⌘,). You can switch back at any time.
+- New window design, turned on by default: recent files in a sidebar, a preview of the file or the list of files in the
+  middle, the options in an inspector on the right, and a status bar that shows the result. To go back to the previous
+  design, turn off "New design" in the settings (⌘,).
 - In the new design, the button in the toolbar (↩) converts to the format you used last for this kind of file, and "Start
   Over" (⌘N) closes the open files. The toolbar can be customized with View → Customize Toolbar.
 - Recent files in the sidebar of the new design. The list is kept by macOS; "Clear List" empties it. Only files opened
@@ -23,11 +23,12 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 ### Changed
 
 - In the new design, the settings are split into the tabs "General", "Saving" and "Formats".
+- The window of the new design is at least 920 × 560 points in size.
 
 ### Known limits
 
-- The new design has not been tested on macOS 14 yet. If something does not work there, turn off "New design (preview)" in
-  the settings (⌘,).
+- The new design has not been tested on macOS 14 yet. If something does not work there, turn off "New design" in the
+  settings (⌘,).
 - The list of recent files can be empty after an update, because every community build has a new signature.
 
 ## [1.0.0] - 2026-12-28
