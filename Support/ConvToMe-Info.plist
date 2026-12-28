@@ -120,5 +120,152 @@
 			<true/>
 		</dict>
 	</array>
+	<key>NSServices</key>
+	<!-- NSUserData ist die ID des Zielformats. NSRequiredContext ist leer, aber nötig: Ohne diesen Schlüssel ist ein
+	     Dienst zunächst ausgeschaltet. -->
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Convert to JPG</string><key>de</key><string>In JPG umwandeln</string></dict>
+			<key>NSMessage</key>
+			<string>convertFiles</string>
+			<key>NSUserData</key>
+			<string>image.jpeg</string>
+			<key>NSPortName</key>
+			<string>Conv to me</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.heic</string>
+				<string>public.heif</string>
+				<string>public.png</string>
+				<string>public.jpeg</string>
+				<string>public.tiff</string>
+				<string>org.webmproject.webp</string>
+				<string>com.compuserve.gif</string>
+				<string>com.microsoft.bmp</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Convert to MP4</string><key>de</key><string>In MP4 umwandeln</string></dict>
+			<key>NSMessage</key>
+			<string>convertFiles</string>
+			<key>NSUserData</key>
+			<string>video.mp4.h264</string>
+			<key>NSPortName</key>
+			<string>Conv to me</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>com.apple.quicktime-movie</string>
+				<string>com.apple.m4v-video</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Convert to PDF</string><key>de</key><string>In PDF umwandeln</string></dict>
+			<key>NSMessage</key>
+			<string>convertFiles</string>
+			<key>NSUserData</key>
+			<string>doc.pdf</string>
+			<key>NSPortName</key>
+			<string>Conv to me</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>public.rtf</string>
+				<string>public.html</string>
+				<string>org.oasis-open.opendocument.text</string>
+				<string>net.daringfireball.markdown</string>
+				<string>public.plain-text</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Convert to Markdown</string><key>de</key><string>In Markdown umwandeln</string></dict>
+			<key>NSMessage</key>
+			<string>convertFiles</string>
+			<key>NSUserData</key>
+			<string>doc.md.gfm</string>
+			<key>NSPortName</key>
+			<string>Conv to me</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>public.rtf</string>
+				<string>public.html</string>
+				<string>org.oasis-open.opendocument.text</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Convert to M4A</string><key>de</key><string>In M4A umwandeln</string></dict>
+			<key>NSMessage</key>
+			<string>convertFiles</string>
+			<key>NSUserData</key>
+			<string>audio.m4a</string>
+			<key>NSPortName</key>
+			<string>Conv to me</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>com.apple.quicktime-movie</string>
+				<string>public.mpeg-4</string>
+				<string>com.apple.m4v-video</string>
+				<string>com.microsoft.waveform-audio</string>
+				<string>public.aiff-audio</string>
+				<string>public.aifc-audio</string>
+				<string>com.apple.m4a-audio</string>
+				<string>public.mp3</string>
+				<string>com.apple.coreaudio-format</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Convert with Conv to me…</string><key>de</key><string>Mit Conv to me umwandeln …</string></dict>
+			<key>NSMessage</key>
+			<string>openFiles</string>
+			<key>NSPortName</key>
+			<string>Conv to me</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.heic</string>
+				<string>public.heif</string>
+				<string>public.png</string>
+				<string>public.jpeg</string>
+				<string>public.tiff</string>
+				<string>org.webmproject.webp</string>
+				<string>com.compuserve.gif</string>
+				<string>com.microsoft.bmp</string>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>public.rtf</string>
+				<string>public.html</string>
+				<string>org.oasis-open.opendocument.text</string>
+				<string>net.daringfireball.markdown</string>
+				<string>public.plain-text</string>
+				<string>public.comma-separated-values-text</string>
+				<string>public.json</string>
+				<string>com.apple.quicktime-movie</string>
+				<string>public.mpeg-4</string>
+				<string>com.apple.m4v-video</string>
+				<string>com.microsoft.waveform-audio</string>
+				<string>public.aiff-audio</string>
+				<string>public.aifc-audio</string>
+				<string>com.apple.m4a-audio</string>
+				<string>public.mp3</string>
+				<string>com.apple.coreaudio-format</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

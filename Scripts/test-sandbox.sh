@@ -19,6 +19,12 @@ plutil -replace CFBundleName -string "Conv Selbsttest" "$APP/Contents/Info.plist
 plutil -replace CFBundleDisplayName -string "Conv Selbsttest" "$APP/Contents/Info.plist"
 # Ordner öffnen kann nur die Test-App; so bekommt sie eine Freigabe ohne Dialog.
 plutil -insert CFBundleDocumentTypes.0.LSItemContentTypes.0 -string public.folder "$APP/Contents/Info.plist"
+# Nur der JPG-Dienst, unter eigenem Namen neben dem der richtigen App.
+for i in 5 4 3 2 1; do plutil -remove "NSServices.$i" "$APP/Contents/Info.plist"; done
+for key in default de; do
+    plutil -replace "NSServices.0.NSMenuItem.$key" -string "Conv Selbsttest JPG" "$APP/Contents/Info.plist"
+done
+plutil -replace NSServices.0.NSPortName -string "Conv Selbsttest" "$APP/Contents/Info.plist"
 codesign --force --sign - --entitlements Support/ConvToMe.entitlements "$APP" 2>/dev/null
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 "$LSREGISTER" -f "$APP"
@@ -38,6 +44,28 @@ for (path, type) in [(CommandLine.arguments[1], "public.heic"), (CommandLine.arg
 S
 swift build.noindex/make-image.swift "$T/foto.heic" "$T/bild.png"
 cp "$T/foto.heic" "$T/a.heic"; cp "$T/foto.heic" "$T/b.heic"; cp "$T/bild.png" "$T/b.png"
+mkdir "$T/dienst"
+for i in {01..20}; do cp "$T/foto.heic" "$T/dienst/$i.heic"; done
+cat > build.noindex/service.swift <<'S'
+import AppKit
+let name = "Conv Selbsttest"
+let board = NSPasteboard.withUniqueName()
+board.clearContents()
+board.writeObjects(CommandLine.arguments.dropFirst().map { NSURL(fileURLWithPath: $0) })
+NSUpdateDynamicServices()
+let isStarted = NSPerformService(name + " JPG", board)
+var hadWindow = false, isRunning = true
+let end = Date() + 20
+while isRunning, Date() < end {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    // Ebene 0 sind gewöhnliche Fenster, keine Menüleiste. Beim Start ist kurz ein durchsichtiges da, das niemand sieht.
+    hadWindow = hadWindow || windows.contains { $0[kCGWindowOwnerName as String] as? String == name && $0[kCGWindowLayer as String] as? Int == 0
+        && $0[kCGWindowAlpha as String] as? Double != 0 }
+    RunLoop.current.run(until: Date() + 0.02)
+    isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "io.github.convtome.selftest").isEmpty
+}
+print("gestartet \(isStarted), Fenster \(hadWindow), beendet \(!isRunning)")
+S
 print -r -- $'Name;Preis\nTee;1,50' > "$T/preise.csv"
 print -r -- '[{"Name": "Tee"}]' > "$T/liste.json"
 textutil -convert docx -output "$T/brief.docx" "$T/preise.csv" -format txt
@@ -50,7 +78,8 @@ try TestMedia.sound(URL(fileURLWithPath: CommandLine.arguments[2]))
 S
 swiftc -target "$(uname -m)-apple-macosx14.0" -o build.noindex/make-media build.noindex/main.swift Tests/ConvertEngineTests/TestMedia.swift
 build.noindex/make-media "$T/film.mov" "$T/ton.wav"
-BEFORE="$(shasum "$T"/*)"
+BEFORE="$(shasum "$T"/*.*)"
+BEFORE_SERVICE="$(shasum "$T"/dienst/*)"
 
 run() { : > "$OUT"; open -n -W --stdout "$OUT" -a "$APP" "$@"; cat "$OUT"; sleep 1; }
 FAILED=0
@@ -75,6 +104,10 @@ expect "Namenskonflikt fragt nach dem Ordner" "$(run "$T/foto.heic" | trimmed)" 
     "GEFRAGT|jpg nicht gespeichert|GEFRAGT|png nicht gespeichert|GEFRAGT|tiff nicht gespeichert"
 expect "Batch ohne Freigabe und ohne Frage" "$(run "$T/a.heic" "$T/b.heic" | trimmed)" "a.jpg b.jpg"
 expect "Batch mit Namenskonflikten fragt nur einmal" "$(run "$T/a.heic" "$T/b.heic" "$T/b.png" | trimmed)" "GEFRAGT|"
+expect "Finder-Dienst mit 20 Dateien, ohne Fenster" "$(swift build.noindex/service.swift "$T"/dienst/*.heic)" \
+    "gestartet true, Fenster false, beendet true"
+expect "Finder-Dienst legt 20 Kopien an" "$(ls "$T/dienst" | grep -c jpg)" "20"
+expect "Originale des Dienstes unverändert" "$(shasum "$T"/dienst/*.heic)" "$BEFORE_SERVICE"
 expect "Ordner freigeben" "$(run "$T" | trimmed)" "ORDNER true"
 expect "Freigabe gilt nach Neustart" "$(run "$T/foto.heic" | trimmed)" "jpg foto-1.jpg|png foto-1.png|tiff foto-1.tiff"
 expect "Batch mit Freigabe" "$(run "$T/a.heic" "$T/b.heic" "$T/b.png" | trimmed)" "a-1.jpg b-1.jpg b-2.jpg"

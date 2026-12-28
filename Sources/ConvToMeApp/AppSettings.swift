@@ -13,11 +13,13 @@ final class AppSettings {
     var options = ConversionOptions() { didSet { store(options, .options) } }
     var location = SaveLocation.besideOriginal { didSet { store(location, .location) } }
     var fixedFolder: URL? { didSet { store(fixedFolder, .fixedFolder) } }
+    /// Mitteilung, wenn ein Finder-Dienst fertig ist.
+    var notifiesWhenDone = true { didSet { store(notifiesWhenDone, .notifiesWhenDone) } }
     /// Zuletzt gewähltes Zielformat je Eingangstyp, beides als Kennung.
     private var lastFormats: [String: String] = [:] { didSet { store(lastFormats, .lastFormats) } }
 
     // Einzeln gespeichert: Kommt später etwas hinzu, bleiben die übrigen Einstellungen lesbar.
-    private enum Key: String { case options, location, fixedFolder, lastFormats }
+    private enum Key: String { case options, location, fixedFolder, notifiesWhenDone, lastFormats }
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -25,6 +27,7 @@ final class AppSettings {
         options = load(.options) ?? options
         location = load(.location) ?? location
         fixedFolder = load(.fixedFolder)
+        notifiesWhenDone = load(.notifiesWhenDone) ?? notifiesWhenDone
         lastFormats = load(.lastFormats) ?? lastFormats
     }
 

@@ -9,6 +9,9 @@ final class OutputSaver {
     /// Antworten auf die Frage nach einem Ordner, gültig für einen Durchlauf.
     private var answers: [URL: URL] = [:]
 
+    /// Eigene Antworten, sonst alles gemeinsam: für einen Finder-Dienst neben dem Fenster.
+    convenience init(sharing other: OutputSaver) { self.init(settings: other.settings, folders: other.folders) }
+
     init(settings: AppSettings, folders: FolderAccess) {
         self.settings = settings
         self.folders = folders

@@ -16,6 +16,7 @@ struct ConvToMeApp: App {
     var body: some Scene {
         Window(AppIdentity.name, id: "main") {
             ContentView(model: delegate.model)
+                .background(WindowHook { delegate.attach($0) })
         }
         .defaultSize(width: 520, height: 400)
         .commands {
@@ -45,6 +46,24 @@ private struct FileCommands: View {
     }
 }
 
+/// Meldet das Fenster, bevor es zu sehen ist.
+private struct WindowHook: NSViewRepresentable {
+    let attach: (NSWindow) -> Void
+
+    final class HookView: NSView {
+        var attach: (NSWindow) -> Void = { _ in }
+        override func viewWillMove(toWindow window: NSWindow?) { if let window { attach(window) } }
+    }
+
+    func makeNSView(context: Context) -> HookView {
+        let view = HookView()
+        view.attach = attach
+        return view
+    }
+
+    func updateNSView(_ view: HookView, context: Context) {}
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     #if SELFTEST
@@ -53,18 +72,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = ConversionModel()
     #endif
 
+    /// `false`, wenn die App nur für einen Dienst gestartet wurde und das Fenster verborgen bleibt.
+    private var showsWindow = true
+    private var isLaunched = false
+    private weak var mainWindow: NSWindow?
+    private var wasAskedToOpen = false
+    #if !SELFTEST
+    private lazy var notifier = Notifier(answered: { [unowned self] in quitIfHidden() })
+    #endif
+    private lazy var services = FinderServices(
+        model: model, showWindow: { [unowned self] in showWindow() },
+        report: { [unowned self] outcome in
+            #if !SELFTEST
+            await notifier.report(outcome, notifies: model.settings.notifiesWhenDone)
+            #endif
+        },
+        becameIdle: { [unowned self] in quitIfHidden() })
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        #if !SELFTEST
+        // Vor dem Ende des Starts, sonst geht der Klick auf eine Mitteilung verloren, der die App startet.
+        _ = notifier
+        #endif
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let isDefaultLaunch = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? true
+        if !isDefaultLaunch, !wasAskedToOpen {
+            showsWindow = false
+            mainWindow?.orderOut(nil)
+        } else {
+            mainWindow?.alphaValue = 1
+        }
+        isLaunched = true
+        NSApp.servicesProvider = services
+    }
+
     /// „Öffnen mit“ im Finder und Ziehen auf das Dock-Symbol.
     func application(_ application: NSApplication, open urls: [URL]) {
         #if SELFTEST
         SelfTest.run(urls)
         #else
+        wasAskedToOpen = true
+        showWindow()
         Task { await model.open(urls) }
         #endif
     }
 
-    /// Beendet erst, wenn die Umwandlung ihre Arbeitsdateien aufgeräumt hat; bei Videos können das viele GB sein.
+    /// Klick auf das Dock-Symbol, während die App ohne Fenster arbeitet.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !showsWindow { showWindow() }
+        return true
+    }
+
+    /// Beendet erst, wenn die Umwandlungen ihre Arbeitsdateien aufgeräumt haben; bei Videos können das viele GB sein.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard model.isConverting else { return .terminateNow }
+        guard model.isConverting || services.isConverting else { return .terminateNow }
+        NSApp.activate()
         let alert = NSAlert()
         alert.messageText = loc("Die Umwandlung läuft noch.", "The conversion is still running.")
         alert.informativeText = loc("Beim Beenden wird sie abgebrochen. Fertige Kopien und Originale bleiben.",
@@ -75,10 +139,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             model.cancel()
             await model.finish()
+            await services.cancelAll()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        guard services.isBusy, !model.isConverting else { return showsWindow }
+        // Ein Dienst arbeitet noch; danach beendet `quitIfHidden` die App.
+        showsWindow = false
+        return false
+    }
+
+    /// SwiftUI zeigt das Fenster, bevor feststeht, ob die App nur für einen Dienst startet. Bis dahin bleibt es
+    /// durchsichtig, sonst blitzte es bei jedem Dienst kurz auf.
+    func attach(_ window: NSWindow) {
+        mainWindow = window
+        if !isLaunched || !showsWindow { window.alphaValue = 0 }
+    }
+
+    private func quitIfHidden() {
+        if !showsWindow, !services.isBusy { NSApp.terminate(nil) }
+    }
+
+    private func showWindow() {
+        showsWindow = true
+        NSApp.activate()
+        mainWindow?.alphaValue = 1
+        mainWindow?.makeKeyAndOrderFront(nil)
+    }
 }

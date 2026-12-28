@@ -347,6 +347,81 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), ["a.jpg", "a.png", "b.png", "c.png"])
     }
 
+    // MARK: Finder-Dienste
+
+    private func makeServices(_ model: ConversionModel, showWindow: @escaping () -> Void = {},
+                              report: @escaping (FinderServices.Outcome) -> Void = { _ in }, becameIdle: @escaping () -> Void = {}) -> FinderServices {
+        FinderServices(model: model, showWindow: showWindow, report: { report($0) }, becameIdle: becameIdle)
+    }
+
+    private func pasteboard(_ urls: [URL]) -> NSPasteboard {
+        let pasteboard = NSPasteboard.withUniqueName()
+        pasteboard.clearContents()
+        pasteboard.writeObjects(urls.map { $0 as NSURL })
+        addTeardownBlock { pasteboard.releaseGlobally() }
+        return pasteboard
+    }
+
+    func testServiceConvertsWithoutTouchingTheWindow() async throws {
+        let model = makeModel(), open = try makeImage("offen.png")
+        await model.open([open])
+        let idle = expectation(description: "fertig")
+        var outcome: FinderServices.Outcome?, shown = false
+        let services = makeServices(model, showWindow: { shown = true }, report: { outcome = $0 }, becameIdle: { idle.fulfill() })
+        var error: NSString = ""
+        services.convertFiles(pasteboard([try makeImage("a.png"), try makeImage("b.png")]), userData: "image.jpeg", error: &error)
+        XCTAssertTrue(services.isBusy)
+        await fulfillment(of: [idle], timeout: 10)
+        XCTAssertFalse(services.isBusy)
+        XCTAssertFalse(shown)
+        XCTAssertEqual(outcome?.saved.map(\.lastPathComponent), ["a.jpg", "b.jpg"])
+        XCTAssertNil(outcome?.problem)
+        XCTAssertEqual(model.file?.url, open)
+        XCTAssertEqual(try names(in: folder), ["a.jpg", "a.png", "b.jpg", "b.png", "offen.png"])
+    }
+
+    func testServiceReportsWhatWentWrong() async throws {
+        let services = makeServices(makeModel()), good = try makeImage("a.png"), bad = try makeImage("b.png")
+        let data = try Data(contentsOf: bad)
+        try data.prefix(data.count / 2).write(to: bad)
+        var outcome = await services.convert([good, bad], to: .jpeg)
+        XCTAssertEqual(outcome.saved.count, 1)
+        XCTAssertTrue(outcome.problem?.contains("b.png") == true)
+        outcome = await services.convert([bad], to: .jpeg)
+        XCTAssertTrue(outcome.problem?.contains("b.png") == true)
+        outcome = await services.convert([outcome.saved.first ?? folder.appendingPathComponent("a.jpg")], to: .jpeg)
+        XCTAssertEqual(outcome.saved, [])
+        XCTAssertNotNil(outcome.problem, "Schon JPG")
+        outcome = await services.convert([good], to: .pdf)
+        XCTAssertNotNil(outcome.problem, "Passt nicht")
+        XCTAssertEqual(try names(in: folder), ["a.jpg", "a.png", "b.png"])
+    }
+
+    func testServiceCancelledAtTheFolderQuestionStaysQuiet() async throws {
+        let services = makeServices(makeModel()), image = try makeImage()
+        try lockFolder()
+        let outcome = await services.convert([image], to: .jpeg)
+        XCTAssertEqual(questions, 1)
+        XCTAssertEqual(outcome, .init())
+    }
+
+    /// Jeder Eintrag im Menü muss eine Methode und ein Format haben, das für alle seine Dateitypen geht.
+    func testInfoPlistServicesFitTheCode() throws {
+        let entries = try XCTUnwrap(infoPlist()["NSServices"] as? [[String: Any]])
+        XCTAssertEqual(entries.compactMap { $0["NSUserData"] as? String }, FinderServices.formats.map(\.id))
+        for entry in entries {
+            let message = try XCTUnwrap(entry["NSMessage"] as? String)
+            XCTAssertTrue(FinderServices.instancesRespond(to: Selector("\(message):userData:error:")), message)
+            XCTAssertEqual(entry["NSPortName"] as? String, AppIdentity.name)
+            let format = FinderServices.formats.first { $0.id == entry["NSUserData"] as? String }
+            for type in try XCTUnwrap(entry["NSSendFileTypes"] as? [String]).map({ try XCTUnwrap(UTType($0), $0) }) {
+                let formats = AppIdentity.registry.outputs(for: type)
+                XCTAssertFalse(formats.isEmpty, type.identifier)
+                if let format { XCTAssertTrue(formats.contains(format) || AppIdentity.registry.isAlready(type, in: format), type.identifier) }
+            }
+        }
+    }
+
     func testRelatedItemOnlyForSameNameWithOtherExtension() {
         let source = URL(fileURLWithPath: "/a/foto.HEIC")
         let possible = { (path: String) in
@@ -358,13 +433,16 @@ final class ConversionModelTests: XCTestCase {
         XCTAssertFalse(possible("/a/foto.heic"))
     }
 
-    /// Ohne Anmeldung in der Info.plist fragt die App unnötig nach dem Ordner.
-    func testInfoPlistDeclaresEveryOutputExtension() throws {
+    private func infoPlist() throws -> [String: Any] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         let data = try Data(contentsOf: root.appendingPathComponent("Support/ConvToMe-Info.plist"))
-        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        let types = try XCTUnwrap(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+        return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    }
+
+    /// Ohne Anmeldung in der Info.plist fragt die App unnötig nach dem Ordner.
+    func testInfoPlistDeclaresEveryOutputExtension() throws {
+        let types = try XCTUnwrap(infoPlist()["CFBundleDocumentTypes"] as? [[String: Any]])
         let declared = Set(types.filter { $0["NSIsRelatedItemType"] as? Bool == true }
             .flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] })
         let opened = types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }.compactMap { UTType($0) }

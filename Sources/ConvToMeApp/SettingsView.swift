@@ -24,6 +24,16 @@ struct SettingsView: View {
                          "Pasted images and text are always saved in the fixed folder."))
                     .font(.callout).foregroundStyle(.secondary)
             }
+            Section(loc("Rechtsklick im Finder", "Right-click in the Finder")) {
+                Toggle(loc("Mitteilung, wenn die Umwandlung fertig ist", "Notify when the conversion is finished"),
+                       isOn: $settings.notifiesWhenDone)
+                Text(loc("Erscheint keine Mitteilung, erlaube sie unter Systemeinstellungen → Mitteilungen → Conv to me.",
+                         "If no notification appears, allow it in System Settings → Notifications → Conv to me."))
+                    .font(.callout).foregroundStyle(.secondary)
+                Text(loc("Einträge ein- und ausblenden: Systemeinstellungen → Tastatur → Tastaturkurzbefehle → Dienste.",
+                         "Show or hide entries: System Settings → Keyboard → Keyboard Shortcuts → Services."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Section(loc("Bilder", "Images")) { ImageOptions(settings: settings) }
             Section(loc("Video und Audio", "Video and audio")) {
                 VideoOptions(settings: settings)
@@ -40,7 +50,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        // Alle Abschnitte zusammen sind höher als ein MacBook-Bildschirm; das Formular lässt sich scrollen.
+        .frame(width: 480, height: 640)
     }
 }

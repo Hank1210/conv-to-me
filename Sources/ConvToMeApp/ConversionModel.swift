@@ -57,6 +57,13 @@ final class ConversionModel {
         saver = OutputSaver(settings: settings, folders: FolderAccess(defaults: defaults, ask: askForFolder))
     }
 
+    /// Ein zweites Modell mit denselben Einstellungen und Freigaben, für einen Finder-Dienst.
+    init(sharing other: ConversionModel) {
+        registry = other.registry
+        settings = other.settings
+        saver = OutputSaver(sharing: other.saver)
+    }
+
     private struct Recipe: Equatable {
         let format: OutputFormat
         let options: ConversionOptions
@@ -78,9 +85,10 @@ final class ConversionModel {
 
     // MARK: Laden
 
-    func open(_ urls: [URL]) async {
+    /// Mit `format` zählen nur Dateien, die sich so umwandeln lassen oder schon so vorliegen.
+    func open(_ urls: [URL], for format: OutputFormat? = nil) async {
         guard !isConverting, !urls.isEmpty else { return }
-        await load(urls, isPasted: false)
+        await load(urls, isPasted: false, for: format)
     }
 
     /// Bilddaten ohne Datei, etwa ein Bildschirmfoto aus der Zwischenablage.
@@ -127,14 +135,17 @@ final class ConversionModel {
         Task { await open(panel.urls) }
     }
 
-    private func load(_ urls: [URL], isPasted: Bool) async {
+    private func load(_ urls: [URL], isPasted: Bool, for format: OutputFormat? = nil) async {
         generation += 1
         let current = generation
         let registry = registry
         let found = await Task.detached { () -> [InputFile] in
             var seen = Set<URL>()
             return urls.filter { seen.insert($0.standardizedFileURL).inserted }.compactMap { url in
-                guard let type = InputType.detect(url), !registry.outputs(for: type).isEmpty else { return nil }
+                guard let type = InputType.detect(url) else { return nil }
+                let formats = registry.outputs(for: type)
+                let fits = format.map { formats.contains($0) || registry.isAlready(type, in: $0) } ?? !formats.isEmpty
+                guard fits else { return nil }
                 let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 return InputFile(url: url, type: type, bytes: bytes, isPasted: isPasted)
             }
@@ -147,7 +158,7 @@ final class ConversionModel {
                 : loc("Keine dieser Dateien wird unterstützt.", "None of these files are supported.")
             return
         }
-        let formats = registry.outputs(forAll: found.map(\.type))
+        let formats = format.map { [$0] } ?? registry.outputs(forAll: found.map(\.type))
         guard !formats.isEmpty else {
             message = loc("Für diese Dateien gibt es kein gemeinsames Zielformat. Öffne nur Dateien einer Art, zum Beispiel nur Bilder.",
                           "These files have no target format in common. Open files of one kind only, for example only images.")
