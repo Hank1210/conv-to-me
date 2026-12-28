@@ -91,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let shell = ToMeShellState()
 
-    /// `false`, wenn die App nur für einen Dienst gestartet wurde und das Fenster verborgen bleibt.
+    /// `false`, wenn die App nur für einen Dienst oder eine Mitteilung gestartet wurde und das Fenster verborgen bleibt.
     private var showsWindow = true
     private var isLaunched = false
     private weak var mainWindow: NSWindow?
@@ -117,8 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let isDefaultLaunch = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? true
-        if !isDefaultLaunch, !wasAskedToOpen {
+        let isHiddenLaunch = Self.isServiceLaunch(NSAppleEventManager.shared().currentAppleEvent)
+            || notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey] != nil
+        if isHiddenLaunch, !wasAskedToOpen {
             showsWindow = false
             mainWindow?.orderOut(nil)
         } else {
@@ -126,6 +127,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         isLaunched = true
         NSApp.servicesProvider = services
+    }
+
+    /// Ob macOS die App nur für einen Dienst gestartet hat. `launchIsDefaultUserInfoKey` reicht dafür nicht: Es ist auch
+    /// `false`, wenn die App zuvor unerwartet beendet wurde; das Fenster bliebe dann verborgen.
+    static func isServiceLaunch(_ event: NSAppleEventDescriptor?) -> Bool {
+        event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsServiceItem)
     }
 
     /// „Öffnen mit“ im Finder und Ziehen auf das Dock-Symbol.
