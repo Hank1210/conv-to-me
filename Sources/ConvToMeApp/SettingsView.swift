@@ -6,10 +6,20 @@ struct SettingsView: View {
     @Bindable var settings: AppSettings
     @Bindable var shell: ToMeShellState
     @State var tab = Tab.general
-    /// Höhe des Inhalts je Reiter.
-    @State private var heights: [Tab: CGFloat] = [:]
 
-    enum Tab: CaseIterable { case general, saving, formats }
+    enum Tab: CaseIterable {
+        case general, saving, formats
+
+        /// Feste Höhe, in die alle Optionen in beiden Sprachen passen. Folgt sie dem Inhalt, behält das Fenster beim
+        /// Wechsel manchmal die Höhe des vorigen Reiters und schneidet ab.
+        var height: CGFloat {
+            switch self {
+            case .general: 375
+            case .saving: 210
+            case .formats: 625
+            }
+        }
+    }
 
     var body: some View {
         Group {
@@ -30,14 +40,10 @@ struct SettingsView: View {
             page(.saving) { saving }.tabItem { Label(loc("Speichern", "Saving"), systemImage: "square.and.arrow.down") }
             page(.formats) { formats }.tabItem { Label(loc("Formate", "Formats"), systemImage: "doc.on.doc") }
         }
-        // Ohne feste Höhe behält das Fenster beim Wechsel oft die des vorigen Reiters und schneidet den Inhalt ab.
-        .frame(height: heights[tab])
     }
 
     private func page(_ tab: Tab, @ViewBuilder _ content: () -> some View) -> some View {
-        Form(content: content).formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[tab] = $0 }
-            .tag(tab)
+        Form(content: content).formStyle(.grouped).frame(width: 480, height: tab.height).tag(tab)
     }
 
     // Im Reiter steht der Name von „Allgemein“ und „Speichern“ schon oben, dort entfällt die Überschrift.

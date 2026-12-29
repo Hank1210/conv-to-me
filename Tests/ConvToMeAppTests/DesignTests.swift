@@ -483,12 +483,13 @@ final class DesignTests: XCTestCase {
             for tab in SettingsView.Tab.allCases {
                 let view = SettingsView(model: ConversionModel(defaults: defaults), settings: settings, shell: makeShell(), tab: tab)
                 let name = "\(language.rawValue)-settings-\(tab)"
-                let host = NSHostingView(rootView: view)
-                host.frame.size = CGSize(width: 480, height: 700)
-                let height = host.fittingSize.height
-                XCTAssertGreaterThan(height, 100, name)
-                XCTAssertLessThanOrEqual(height, 700, name)
-                let picture = try await render(view, .aqua, CGSize(width: 480, height: 700))
+                let picture = try await render(view, .aqua, CGSize(width: 480, height: 720)) { window in
+                    let scroll = try XCTUnwrap(Self.scrollView(in: window.contentView), name)
+                    XCTAssertEqual(scroll.frame.height, tab.height, name)
+                    let content = try XCTUnwrap(scroll.documentView).frame.height
+                    XCTAssertGreaterThan(content, 100, name)
+                    XCTAssertLessThanOrEqual(content, tab.height, name)
+                }
                 try save(picture, name)
             }
         }
