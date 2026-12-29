@@ -6,6 +6,8 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-29
+
 ### Fixed
 
 - The settings window of the new design no longer keeps the height of the previous tab, which could cut off options.
