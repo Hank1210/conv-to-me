@@ -132,8 +132,9 @@ There is no automatic updater. New versions are published on GitHub Releases; ch
 
 ## Building from source
 
-The project is a Swift package without an Xcode project. It requires Xcode and a Mac with Apple silicon. The only
-dependency is Apple's swift-markdown; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The project is a Swift package without an Xcode project. It requires Xcode and a Mac with Apple silicon. It
+depends on [ToMeKit](https://github.com/Hank1210/to-me-kit), the shared window framework of the to-me apps, and on Apple's
+swift-markdown; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ```sh
 swift test
