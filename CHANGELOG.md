@@ -6,6 +6,8 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 
 ## [Unreleased]
 
+## [1.1.2] - 2027-01-01
+
 ### Changed
 
 - The floating bar with the formats is opaque and stands out more clearly from the canvas.

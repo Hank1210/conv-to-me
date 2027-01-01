@@ -11,11 +11,11 @@ Requirements: a Mac with Apple silicon and macOS 14 or later. Intel Macs are not
 
 1. From the same [GitHub release](https://github.com/Hank1210/conv-to-me/releases), download the zip file
    `Conv-to-me-<version>-Community-macOS.zip` and the `.sha256` file with the same name.
-2. Open Terminal, go to the download folder and check the archive, for example for 1.1.1:
+2. Open Terminal, go to the download folder and check the archive, for example for 1.1.2:
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 -c Conv-to-me-1.1.1-Community-macOS.zip.sha256
+   shasum -a 256 -c Conv-to-me-1.1.2-Community-macOS.zip.sha256
    ```
 
 3. Terminal must report `OK`. Do not install the app if the check fails.
