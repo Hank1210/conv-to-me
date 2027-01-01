@@ -1,6 +1,7 @@
 #if SELFTEST
 import AppKit
 import ConvertEngine
+import ToMeKit
 
 /// Nur für Scripts/test-sandbox.sh, in der normalen App nicht enthalten. Wandelt übergebene Dateien in alle Formate um
 /// und meldet jeden Schritt. Den Zugriff gibt `open -a`, wie beim Hineinziehen.

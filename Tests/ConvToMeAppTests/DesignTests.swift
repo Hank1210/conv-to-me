@@ -1,6 +1,7 @@
 import AppKit
 import ConvertEngine
 import SwiftUI
+import ToMeKit
 import XCTest
 @testable import ConvToMeApp
 

@@ -1,6 +1,7 @@
 import ConvertEngine
 import QuickLookThumbnailing
 import SwiftUI
+import ToMeKit
 
 /// Vorschaubild der geöffneten Datei. macOS erzeugt es; gelingt das nicht, steht dort das Symbol des Dateityps.
 struct FilePreview: View {

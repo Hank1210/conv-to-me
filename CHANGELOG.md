@@ -6,6 +6,12 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- The floating bar with the formats is opaque and stands out more clearly from the canvas.
+- The window framework now comes from [ToMeKit](https://github.com/Hank1210/to-me-kit), the package shared by the to-me
+  apps. Nothing else looks or works differently.
+
 ## [1.1.1] - 2026-12-29
 
 ### Fixed

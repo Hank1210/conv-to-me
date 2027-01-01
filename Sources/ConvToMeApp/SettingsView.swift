@@ -1,4 +1,5 @@
 import SwiftUI
+import ToMeKit
 
 /// Einstellungen (⌘,).
 struct SettingsView: View {
