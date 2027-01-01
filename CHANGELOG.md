@@ -6,6 +6,8 @@ All notable user-facing changes to Conv to me are documented here. The format fo
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-01
+
 ### Added
 
 - New menu "to-me Family": opens the other to-me apps on your Mac, also the ones inside Utility to me. If an app is
