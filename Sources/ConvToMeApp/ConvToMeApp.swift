@@ -28,6 +28,7 @@ enum AppIdentity {
 @main
 struct ConvToMeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var family = ToMeFamily()
 
     var body: some Scene {
         Window(AppIdentity.name, id: "main") {
@@ -44,6 +45,9 @@ struct ConvToMeApp: App {
                 Button(loc("Einfügen", "Paste")) { Task { await delegate.model.paste() } }.keyboardShortcut("v")
             }
             CommandGroup(after: .sidebar) { ShellCommands(shell: delegate.shell) }
+            CommandMenu(loc("to-me-Familie", "to-me Family")) {
+                ToMeFamilyMenu(family: family, learnMore: loc("Mehr erfahren", "Learn More"))
+            }
         }
 
         Settings {

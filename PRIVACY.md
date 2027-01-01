@@ -11,6 +11,9 @@ not check for updates and does not send crash reports.
 If a web page or Markdown file refers to images on the internet, the app does not load them. When you convert Markdown
 to HTML, such links stay in the new file, and your browser can load the images when you open it.
 
+The "to-me Family" menu looks for the other to-me apps only on your Mac. If one is missing, "Learn More" opens its page on
+GitHub in your default browser, and only when you click it.
+
 ## Your files
 
 - **Only what you open.** The app can read only the files you open in it or pass to it from the Finder. To save where it

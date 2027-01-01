@@ -1,5 +1,5 @@
 {
-  "originHash" : "26a43891002f69cf0c26608f64e4512e64223ac08434a7b14de4e9d82884a17d",
+  "originHash" : "03cf5997a4b3df735aa23d351b54afcd42a7eb8ed52cc1d6452468bba5e62b6b",
   "pins" : [
     {
       "identity" : "swift-cmark",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Hank1210/to-me-kit.git",
       "state" : {
-        "revision" : "2bd666f6444fe5639270204ee8962adef71946da",
-        "version" : "1.0.1"
+        "revision" : "c90eb10c1e93df82f42b56b101b4631592a05ae4",
+        "version" : "1.1.0"
       }
     }
   ],
